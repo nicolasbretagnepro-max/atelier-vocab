@@ -4,7 +4,7 @@ test('a reload keeps the same session and grading is an atomic single-use transa
  const a=setup();a.run(`var q=session.questions[session.index];var once=commitDailyRoutine(session,q.id,{ok:true},ws);var twice=commitDailyRoutine(session,q.id,{ok:true},ws);`);
  assert.equal(a.run('once.error||null'),null);assert.equal(a.run('twice.session.results.length'),1);
  assert.equal(a.run('loadProfile().routineSession.results.length'),1);assert.equal(a.run('loadProfile().progress[q.word.id].seen'),1);
- assert.equal(a.run('loadOrCreateDailyRoutine(ws,once.state).session.feedback.questionId'),a.run('q.id'));
+ assert.equal(a.run('loadOrCreateDailyRoutine(ws,once.state).session.index'),1);assert.equal(a.run('once.session.feedback'),null);
 });
 test('a failed storage write does not commit counters or reward, and retry grades once',()=>{
  const a=setup();a.run(`var q=session.questions[0];var original=localStorage.setItem;localStorage.setItem=()=>{throw Error('quota')};var fail=commitDailyRoutine(session,q.id,{ok:true},ws);localStorage.setItem=original;`);

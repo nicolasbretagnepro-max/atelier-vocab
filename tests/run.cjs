@@ -1,3 +1,4 @@
+require('./routine-ui.test.cjs');
 require('./routine-engine.test.cjs');
 require('./routine-session.test.cjs');
 require('./routine-storage.test.cjs');

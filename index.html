@@ -80,6 +80,8 @@
 
 <link rel="stylesheet" href="./crossword.css?v=15" />
 <script src="./learning-engine.js?v=15"></script>
+<script src="./routine-engine.js?v=16"></script>
+<script type="text/babel" src="./routine-ui.jsx?v=16"></script>
 <script src="./crossword-engine.js?v=15"></script>
 <script type="text/babel" src="./crossword-ui.jsx?v=15"></script>
 <script type="text/babel">
@@ -1694,9 +1696,10 @@ function commitDailyRoutine(session,questionId,result,words) {
   return transactDailyRoutine(session,words,(profile,current,options)=>{
     const question=current.questions[current.index];if(!question)return null;
     const stale=!AtelierRoutine.compatible(question,words)||question.options&&isReportedQcm(question.word);
-    const next=AtelierRoutine.answer(current,questionId,stale?{ok:true,neutral:true,reason:'content-changed'}:result);
+    const next=AtelierRoutine.answer(current,questionId,result.reported?{...result,neutral:true}:stale?{ok:true,neutral:true,reason:'content-changed'}:result);
     if(!next.accepted)return null;
-    gradeRoutineProfile(profile,question,next.result,options);profile.routineSession=next.session;
+    gradeRoutineProfile(profile,question,next.result,options);
+    profile.routineSession=question.format==='discover'&&!next.result.neutral?AtelierRoutine.advance(next.session):next.session;
     if(next.session.status==='stopped-errors')profile.dailyDone=options.day;
     return profile;
   });
@@ -2276,232 +2279,6 @@ function Dashboard({words,figures,state,settings=loadProfile().learningSettings,
 // ─── DAILY TAB ────────────────────────────────────────────────────────────────
 const STEPS = ["Découverte", "Association", "Contexte", "Rappel actif", "Boss"];
 const ROUTINE_COMPLETION_BONUS = 15;
-
-function DailyTab({words,state,setState,onMilestone,onGoReview,onGoQuiz,onGoNuance}) {
-  const motDuJour = useMemo(()=>getMotDuJour(words),[words]);
-  const wordsSignature = useMemo(()=>words.map(w=>w.id).join("|"),[words]);
-  const [session,setSession] = useState(()=>buildDailySession(state,words));
-  const [stepQueues,setStepQueues] = useState(null);
-  const [step,setStep] = useState(()=>Math.max(0,buildDailyQueues(session).findIndex(q=>q.length)));
-  const [idx,setIdx] = useState(0);
-  const [xpToday,setXpToday] = useState(0);
-  const [sessionStreak,setSessionStreak] = useState(0);
-  const [done,setDone] = useState(()=>loadDailyDone());
-  const [feedback,setFeedback] = useState(null);
-  const [inputVal,setInputVal] = useState("");
-  const [shown,setShown] = useState(false);
-  const [log,setLog] = useState([]);
-  const timerRef = useRef(null);
-  const advancingRef = useRef(false);
-  const retryRef = useRef({});
-  const completionBonusRef = useRef(false);
-  const answerPositionsRef = useRef({});
-  const answerBagsRef = useRef({});
-
-  const resetRoutineAnswerPositions = useCallback(() => {
-    answerPositionsRef.current = {};
-    answerBagsRef.current = {};
-  }, []);
-
-  const getRoutineAnswerIndex = useCallback((stepIndex, questionIndex) => {
-    const key = `${stepIndex}:${questionIndex}`;
-    if (typeof answerPositionsRef.current[key] !== "number") {
-      const bagKey = String(stepIndex);
-      if (!answerBagsRef.current[bagKey] || answerBagsRef.current[bagKey].length === 0) {
-        answerBagsRef.current[bagKey] = shuffle([0, 1, 2, 3]);
-      }
-      answerPositionsRef.current[key] = answerBagsRef.current[bagKey].pop();
-    }
-    return answerPositionsRef.current[key];
-  }, []);
-
-  useEffect(() => {
-    const nextSession = buildDailySession(state, words);
-    setSession(nextSession);
-    setStepQueues(buildDailyQueues(nextSession));
-    setStep(Math.max(0,buildDailyQueues(nextSession).findIndex(q=>q.length))); setIdx(0);  setXpToday(0); setSessionStreak(0); setFeedback(null); setInputVal(""); setShown(false); setLog([]);
-    advancingRef.current = false;
-    retryRef.current = {};
-    completionBonusRef.current = false;
-    resetRoutineAnswerPositions();
-    setDone(loadDailyDone());
-    return () => { if (timerRef.current) clearTimeout(timerRef.current); };
-  }, [wordsSignature, resetRoutineAnswerPositions]);
-
-  const sources = useMemo(() => {
-    if (stepQueues && stepQueues[step]) return stepQueues[step];
-    return buildDailyQueues(session)[step]||[];
-  }, [step, session, stepQueues]);
-
-  const current = sources[idx];
-
-  const finishRoutine = useCallback(() => {
-    if (!session.discover.length && !session.review.length) { setDone(true); return; }
-    if (!completionBonusRef.current) {
-      completionBonusRef.current = true;
-      setState(prev => awardXpBonus(prev, ROUTINE_COMPLETION_BONUS, "daily-complete"));
-      setXpToday(x => x + ROUTINE_COMPLETION_BONUS);
-    }
-    saveDailyDone();
-    setDone(true);
-  }, [setState, session]);
-
-  useEffect(() => {
-    if (done || sources.length > 0) return;
-    if (step + 1 >= STEPS.length) finishRoutine();
-    else { setStep(s => s + 1); setIdx(0); }
-  }, [done, sources.length, step, finishRoutine]);
-
-  const advance = useCallback((ok, mode="recog", evidence=null) => {
-    if (!current || feedback || advancingRef.current) return;
-    advancingRef.current = true;
-    const newStreak = evidence?.neutral?sessionStreak:ok ? sessionStreak + 1 : 0;
-    let _dailyXp = 0;
-    if (ok&&!evidence?.neutral) {
-      _dailyXp = calcXP(state, current, step === 0 ? "discover" : mode, newStreak);
-    }
-    const ns = gradeWord(state, current.id, ok ? "good" : "again", step === 0 ? "discover" : mode, evidence?.neutral?0:ok ? _dailyXp : 0, evidence);
-    setState(ns);
-    setSessionStreak(newStreak);
-    if (!evidence?.neutral) { if(ok) { haptic("correct");setXpToday(x=>x+_dailyXp); } else haptic("wrong"); }
-    setLog(l=>[...l,{word:current,ok,assisted:!!evidence?.assisted,neutral:!!evidence?.neutral,kind:evidence?.kind||"discover"}]);
-    setFeedback(evidence?.neutral?"neutral":ok?"correct":"wrong");
-    let effectiveLength = sources.length;
-    let effectiveQueues=stepQueues||buildDailyQueues(session);
-    if (!ok&&!evidence?.neutral) {
-      const retry = insertDailyRetry(effectiveQueues,step,idx,current,retryRef);
-      effectiveQueues=retry.queues;
-      effectiveLength = effectiveQueues[step].length;
-      if (retry.inserted) {
-        setStepQueues(effectiveQueues);
-      }
-    }
-
-    const m = checkMilestones(ns, words);
-    if (m) { haptic("milestone"); onMilestone(m); }
-
-    timerRef.current = setTimeout(() => {
-      setFeedback(null); setShown(false); setInputVal("");
-      advancingRef.current = false;
-      if (idx + 1 >= effectiveLength) {
-        const nextStep=effectiveQueues.findIndex((q,i)=>i>step&&q.length);
-        if (nextStep<0) finishRoutine();
-        else { setStep(nextStep); setIdx(0); }
-      } else setIdx(i=>i+1);
-    }, 600);
-  }, [current, feedback, state, setState, words, onMilestone, idx, sources.length, step, sessionStreak, finishRoutine]);
-
-  if (!session.discover.length && !session.review.length) return <Card>
-    <h2 style={{color:C.text,marginBottom:8}}>Toutes les révisions sont à jour</h2>
-    <p style={{color:C.sub}}>Reviens à la prochaine échéance, ou choisis un entraînement libre.</p>
-  </Card>;
-  if (done && log.length === 0) {
-    return (
-      <Card style={{textAlign:"center",padding:"40px 24px"}}>
-        <div style={{fontSize:48,marginBottom:12}}>🌙</div>
-        <h2 style={{fontSize:22,fontWeight:800,color:C.text,marginBottom:8}}>Routine du jour terminée</h2>
-        <p style={{fontSize:14,color:C.sub,lineHeight:1.6}}>La session quotidienne est verrouillée pour éviter de fausser l'XP et la répétition espacée. Tu peux continuer dans Révision ou Quiz.</p>
-      </Card>
-    );
-  }
-
-  if (done) {
-    const uniqueWords = [...new Map(log.map(e=>[e.word.id,e])).values()];
-    const nOk = log.filter(e=>e.ok&&!e.neutral).length;
-    const nWrong = log.filter(e=>!e.ok).length;
-    const summary=routineSummary(log,state);
-    const toReview = summary.difficulties;
-    const mastered = uniqueWords.filter(e=>e.ok&&!e.neutral&&e.kind!=="discover").map(e=>e.word);
-    return (
-      <div style={{display:"flex",flexDirection:"column",gap:14,animation:"fadeSlideIn 0.3s ease"}}>
-        <div style={{textAlign:"center",padding:"28px 0 12px"}}>
-          <div style={{fontSize:60,marginBottom:10}}>🎉</div>
-          <h2 style={{fontSize:26,fontWeight:800,color:C.text,marginBottom:6}}>Routine terminée</h2>
-          <p style={{color:C.sub,fontSize:15}}>+{xpToday} XP · {nOk} ✓ · {nWrong} ✗</p>
-        </div>
-        {mastered.length>0&&(
-          <Card style={{padding:"14px 18px"}}>
-            <p style={{fontSize:12,fontWeight:700,color:C.green,textTransform:"uppercase",letterSpacing:0.8,margin:"0 0 10px"}}>Réussis aujourd'hui ({mastered.length})</p>
-            <div style={{display:"flex",flexWrap:"wrap",gap:6}}>
-              {mastered.map(w=><Pill key={w.id} label={w.word} color={C.green}/>) }
-            </div>
-          </Card>
-        )}
-        {toReview.length>0&&(
-          <Card style={{padding:"14px 18px"}}>
-            <p style={{fontSize:12,fontWeight:700,color:C.orange,textTransform:"uppercase",letterSpacing:0.8,margin:"0 0 10px"}}>À retravailler ({toReview.length})</p>
-            <div style={{display:"flex",flexDirection:"column",gap:8}}>
-              {toReview.map(w=>(
-                <div key={w.id} style={{padding:"10px 12px",borderRadius:12,background:`${C.orange}08`,border:`1px solid ${C.orange}30`}}>
-                  <p style={{fontWeight:700,color:C.text,fontSize:14,margin:"0 0 2px"}}>{w.word}</p>
-                  <p style={{color:C.sub,fontSize:13,margin:0}}>{w.compact}</p>
-                  {w.hasRealExample&&<p style={{color:C.sub,fontSize:12,fontStyle:"italic",margin:"4px 0 0",lineHeight:1.5}}>{w.example}</p>}
-                </div>
-              ))}
-            </div>
-          </Card>
-        )}
-        <Card style={{padding:"16px 18px",background:`${C.blue}08`}}>
-          <p style={{fontSize:16,fontWeight:800,margin:"0 0 8px"}}>Ce que tu as travaillé</p>
-          <p style={{fontSize:14,lineHeight:1.6}}>{summary.independent} rappel{summary.independent>1?"s":""} sans aide · {summary.assisted} rappel{summary.assisted>1?"s":""} accompagné{summary.assisted>1?"s":""}.</p>
-          {summary.tomorrow.length>0&&<div aria-label="Mots prévus demain"><p style={{fontSize:14,lineHeight:1.5}}>Ces mots restent en apprentissage et reviendront dans les prochaines routines :</p><div style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:14}}>{summary.tomorrow.map(w=><Pill key={w.id} label={w.word} color={C.blue}/>)}</div></div>}
-          {summary.tomorrow.length===0&&<p style={{fontSize:14,lineHeight:1.5}}>Ces mots poursuivent leurs révisions espacées. De nouvelles découvertes pourront entrer dans la prochaine routine.</p>}
-          <p style={{fontSize:12,fontWeight:800,color:C.blue,textTransform:"uppercase",letterSpacing:0.8,margin:"0 0 6px"}}>Prochaine action recommandée</p>
-          <p style={{fontSize:14,color:C.text,lineHeight:1.55,margin:"0 0 12px"}}>
-            Tu peux t’arrêter ici. Si tu en as envie, les autres modes restent disponibles.
-          </p>
-          <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
-            {toReview.length>0 && <Btn label="Réviser" variant="primary" small onClick={onGoReview}/>} 
-            <Btn label="Quiz" variant="ghost" small onClick={onGoQuiz}/>
-            <Btn label="Nuance" variant="ghost" small onClick={onGoNuance}/>
-          </div>
-        </Card>
-        <p style={{textAlign:"center",color:C.ter,fontSize:13}}>Reviens demain pour la prochaine routine.</p>
-      </div>
-    );
-  }
-
-
-  if (!current) return (
-    <div>
-      {motDuJour && <MotDuJour word={motDuJour} state={state}/>} 
-      <Card style={{textAlign:"center",padding:"40px 24px"}}>
-        <p style={{color:C.sub,fontSize:16}}>Aucun mot disponible pour cette session.</p>
-      </Card>
-    </div>
-  );
-
-  const cardBg = feedback === "correct" ? `${C.green}14` : feedback === "wrong" ? `${C.red}10` : C.surface;
-
-  return (
-    <div style={{display:"flex",flexDirection:"column",gap:14}}>
-
-      <div style={{display:"flex",gap:8,alignItems:"center"}}>
-        <div style={{flex:1,display:"flex",gap:4}}>
-          {STEPS.map((s,i)=>(
-            <div key={i} style={{flex:1,height:5,borderRadius:99,background:i<step?C.green:i===step?C.blue:"rgba(0,0,0,0.1)",transition:"background 0.3s"}}/>
-          ))}
-        </div>
-        {sessionStreak >= 3 && <span style={{fontSize:13,color:C.orange,fontWeight:800,minWidth:28}} title={`Série de ${sessionStreak} bonne(s) réponse(s)`}>🔥{sessionStreak}</span>}
-        <span style={{fontSize:14,color:C.orange,fontWeight:700}}>+{xpToday}</span>
-      </div>
-      <div style={{fontSize:12,color:C.sub,fontWeight:600,letterSpacing:0.8,textTransform:"uppercase"}}>{STEPS[step]} · {idx+1} / {sources.length}</div>
-      <ProgressMeter label="Progression de la routine" value={log.length} max={session.questionCount+(retryRef.current.total||0)}/>
-      <p style={{fontSize:13,color:C.sub,margin:0}}>{Math.min(log.length+1,session.questionCount+(retryRef.current.total||0))}/{session.questionCount+(retryRef.current.total||0)} rencontres · découvre, reconnais, puis retrouve le mot</p>
-      {feedback==="neutral"&&<p role="status" style={{color:C.blue}}>Consultation sans notation : aucune erreur ni réussite enregistrée.</p>}
-
-      <div className={`question-card ${feedback==="correct"?"feedback-correct":feedback==="wrong"?"feedback-wrong":""}`} style={{background:cardBg,backdropFilter:"blur(20px)",border:`1px solid ${C.border}`,borderRadius:22,padding:"26px 22px",transition:"background 0.4s ease",boxShadow:"0 4px 24px rgba(0,0,0,0.07)"}}>
-        {step===0 && <StepDiscover key={`discover-${current.id}-${idx}`} word={current} words={words} shown={shown} setShown={setShown} onNext={()=>advance(true)} />}
-        {step===1 && (smartDistractors(current,words,2).length>=2
-          ? <StepChoice key={`association-${current.id}-${idx}`} word={current} words={words} mode="termToDefinition" answerIndex={getRoutineAnswerIndex(step, idx)} onAmbiguous={()=>advance(true,"recog",{neutral:true,kind:"meaning",assisted:true})} onAnswer={ok=>advance(ok,"recog",{kind:"meaning",assisted:true})}/>
-          : <LearningCard key={`association-${current.id}-${idx}`} word={current} onAnswer={(ok,mode,e)=>advance(ok,mode,e)}/>)}
-        {step===2 && <RoutineContext key={`context-${current.id}-${idx}`} word={current} words={words} level={session.levels[current.id]} exampleIndex={idx%2} answerIndex={getRoutineAnswerIndex(step,idx)} onAnswer={(ok,mode,e)=>advance(ok,mode,e)}/>}
-        {step===3 && <RoutineRecall key={`production-${current.id}-${idx}`} word={current} words={words} level={session.levels[current.id]} answerIndex={getRoutineAnswerIndex(step,idx)} onAnswer={(ok,mode,e)=>advance(ok,mode,e)}/>}
-        {step===4 && <RoutineRecall key={`boss-${current.id}-${idx}`} word={current} words={words} level={session.levels[current.id]} boss answerIndex={getRoutineAnswerIndex(step,idx)} onAnswer={(ok,mode,e)=>advance(ok,mode,e)}/>}
-      </div>
-    </div>
-  );
-}
 
 function LearningFeedback({word,chosen=null}) {
   const f=learningFeedbackContent(word,chosen);
@@ -4701,7 +4478,7 @@ function App() {
 
             {tab==="home"    && <Dashboard settings={learningSettings} onSettingsChange={changeLearningSettings} onStartCrossword={()=>startCrossword()} onStartShort={()=>setTab("short")} words={words} figures={figures} state={state} now={now} onStartDaily={startDaily} onStartReview={()=>startReview("smart")} onStartFragile={()=>startReview("fragile")} onStartDue={()=>startReview("due")} onStartQuiz={()=>startQuiz("quick")} onStartNuance={()=>startQuiz("nuance")} onStartFigures={startFigures}/>} 
             {tab==="short" && <ShortSession words={words} state={state} setState={setState} onBack={()=>setTab("home")} onPractice={()=>startReview("all")}/>}
-            {tab==="daily"   && <DailyTab   words={words} state={state} setState={setState} onMilestone={setMilestone} onGoReview={()=>startReview("fragile")} onGoQuiz={()=>startQuiz("quick")} onGoNuance={()=>startQuiz("nuance")}/>} 
+            {tab==="daily"   && <DailyTab   words={words} state={state} setState={setState} onMilestone={setMilestone} onGoReview={()=>startReview("fragile")} onGoQuiz={()=>startQuiz("quick")} onGoNuance={()=>startQuiz("nuance")} onGoHome={()=>setTab("home")}/>} 
             {tab==="learn"   && <LearnTabNew words={words} state={state} setState={setState} onMilestone={setMilestone} initialMode={learnMode} onStartNuance={()=>startQuiz("nuance")}/>} 
             {tab==="quiz"    && <QuizTabNew  key={"quiz-"+quizMode} words={words} state={state} setState={setState} onMilestone={setMilestone} mode={quizMode} onModeChange={setQuizMode}/>} 
             {tab==="figures" && <FiguresTab figures={figures} state={state} setState={setState} onMilestone={setMilestone} onReloadFigures={()=>loadRemoteFigures(true)} figuresStatus={figuresStatus}/>}

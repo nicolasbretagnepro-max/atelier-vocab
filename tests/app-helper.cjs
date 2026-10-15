@@ -16,5 +16,6 @@ module.exports = function app(start='2026-10-05T10:00:00Z') {
     localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}});
   vm.runInContext(Babel.transform(fs.readFileSync('crossword-ui.jsx','utf8'),{presets:['react']}).code,context);
   vm.runInContext(code,context);
+  vm.runInContext(Babel.transform(fs.readFileSync('routine-ui.jsx','utf8'),{presets:['react']}).code,context);
   return {run:s=>vm.runInContext(s,context),render:s=>{cursor=0;return vm.runInContext(s,context);},timers,slots,advance:ms=>clock+=ms,storage};
 };

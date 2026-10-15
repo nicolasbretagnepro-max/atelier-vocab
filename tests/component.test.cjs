@@ -6,16 +6,19 @@ test('the primary daily action opens the full discovery-to-Boss routine',()=>{
  const primary=find(tree,t=>t.type?.name==='Btn');assert.ok(primary);
  primary.props.onClick();assert.equal(a.run('destination'),'daily');
 });
-test('the full daily routine reaches every classic stage and its Boss',()=>{
+test('a first-day routine teaches its word, preserves feedback and ends without forced autonomous recall',async()=>{
  const a=app();a.run(`var ws=buildWords(SEED_WORDS).filter(w=>w.word==='Anaphore');var s={progress:{},meta:{}};`);
  const expr=`DailyTab({words:ws,state:s,setState:next=>s=typeof next==='function'?next(s):next,onMilestone:()=>{}})`;
- for(const name of ['StepDiscover','LearningCard','RoutineContext','RoutineRecall']){
-  const question=find(a.render(expr),t=>t.type?.name===name);assert.ok(question,`Expected ${name}`);
-  if(name==='StepDiscover')question.props.onNext();else question.props.onAnswer(true,'recog',{kind:'meaning',assisted:true});
-  const timer=a.timers.shift();assert.equal(typeof timer,'function');timer();
+ const first=find(a.render(expr),t=>t.type?.name==='RoutineExercise');assert.equal(first.props.question.format,'discover');
+ let visits=0;
+ for(;visits<10;visits++){
+  const tree=a.render(expr);if(find(tree,t=>t.type?.name==='RoutineBilan'))break;
+  const question=find(tree,t=>t.type?.name==='RoutineExercise');assert.ok(question);assert.notEqual(question.props.question.format,'recall');
+  await question.props.onAnswer({ok:true,assisted:true});
+  if(question.props.question.format==='discover')continue;
+  const correction=find(a.render(expr),t=>t.type?.name==='RoutineCorrection');assert.ok(correction);correction.props.onContinue();
  }
- const boss=find(a.render(expr),t=>t.type?.name==='RoutineRecall');assert.ok(boss);
- assert.equal(boss.props.level,1);assert.equal(boss.props.boss,true);assert.match(boss.props.key,/^boss-/);
+ const bilan=find(a.render(expr),t=>t.type?.name==='RoutineBilan');assert.ok(bilan);assert.equal(bilan.props.session.status,'completed');assert.equal(visits,3);
 });
 
 test('short-session QCM varies the correct position and keeps it stable while answering',()=>{
