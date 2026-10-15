@@ -40,7 +40,7 @@ La source JSON distante existante, les mots ajoutés et leur synchronisation res
 - Revue indépendante : quatre défauts importants reproduits, chacun couvert par un test puis corrigé : accueil avec sauvegarde endommagée, validation de séance incomplète, indice sur contenu périmé et révélation neutre oubliée par le suivi. Dates importées invalides et actions différées également sécurisées.
 - Cache PWA v17 : modules et worker versionnés ensemble ; installation incomplète refusée pour conserver le cache précédent.
 
-La publication doit être contrôlée par le workflow GitHub Pages et la comparaison octet par octet des onze fichiers publics au commit livré. Le rapport produit est conservé dans `publication-routine-verification.json`, dans le dossier de travail parent du dépôt.
+Publication du code `4c9451e` confirmée : workflow GitHub Pages réussi, onze fichiers publics identiques au commit livré et interface publique ouverte sur sa fiche de découverte avec trois vies. Le rapport produit est conservé dans `publication-routine-verification.json`, dans le dossier de travail parent du dépôt.
 
 ## Limites de la validation
 

@@ -72,7 +72,7 @@
 - [x] Mettre les nouveaux scripts dans l'ordre de chargement et dans le cache v17 ; test offline et concordance worker/modules.
 - [x] Tests complets, compilation de tous les JSX et audit du corpus ; navigateur sur 320 px, 393 × 852 et PC ; vies, correction, saisie, reprise, données réelles et changement d'onglet. Clavier Safari physique non disponible.
 - [x] Revue indépendante de l'ensemble ; reproduire chaque défaut important avec un test avant correction.
-- [ ] Intégrer et publier selon l'autorisation de poursuivre les lots ; comparer les fichiers réellement publics au commit, vérifier le workflow Pages et l'interface publique. Documenter la limite du clavier Safari physique si aucun appareil n'est accessible.
+- [x] Intégrer et publier selon l'autorisation de poursuivre les lots ; comparer les fichiers réellement publics au commit, vérifier le workflow Pages et l'interface publique. Documenter la limite du clavier Safari physique si aucun appareil n'est accessible.
 
 ## Exécution
 
