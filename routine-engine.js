@@ -69,5 +69,77 @@
     }
     p.routineLearning=l;if(l.dueDay)p.next=midnight(l.dueDay,zone);return p;
   }
-  return {norm,zoneName,dayKey,addDays,daysBetween,midnight,usable,learning,level,select,recordLearning};
+  const fingerprint=w=>JSON.stringify([w?.id,w?.word,w?.compact,w?.definition,w?.nature,w?.examples]);
+  const hash=text=>[...text].reduce((n,c)=>(Math.imul(n,31)+c.charCodeAt(0))>>>0,0);
+  function createSession(prepared,selection,options={}){
+    const zone=zoneName(options.zone),day=options.day||dayKey(options.now,zone),id=`daily-${day}-${options.now??Date.now()}-${Math.random().toString(36).slice(2,8)}`;
+    const byId=new Map(prepared.map(w=>[w.id,w])),get=w=>copy(byId.get(w.id)||w),questions=[];
+    function add(w,format,kind,exampleIndex=0){
+      if(questions.length>=22)return;
+      const word=get(w),qid=`${id}:${questions.length}:${word.id}`;
+      const candidates=format==='meaning'?word.routineChoices:format==='context'?word.routineContextChoices:[];
+      let actual=format,choices=null;
+      if(['meaning','context'].includes(format)){
+        if(candidates?.length>=2)choices=[word,...candidates].map(copy).sort((a,b)=>hash(qid+a.id)-hash(qid+b.id));
+        else actual='supported';
+      }
+      questions.push({id:qid,word,format:actual,kind,options:choices,exampleIndex,expectedIndependent:actual==='recall',boss:false});
+    }
+    const discover=selection.discover||[],review=selection.review||[];
+    discover.forEach(w=>add(w,'discover','discover'));
+    discover.forEach(w=>add(w,'meaning','meaning'));
+    review.filter(w=>(byId.get(w.id)?.routineLevel||1)<3).forEach(w=>add(w,'meaning','meaning'));
+    discover.forEach(w=>add(w,'context','context'));
+    review.forEach(w=>add(w,(byId.get(w.id)?.routineLevel||1)>=3?'recall':'supported','recall',1));
+    // The final recall uses already budgeted questions, never an extra round.
+    let bosses=0;
+    for(let i=questions.length-1;i>=0&&bosses<3;i--){
+      const q=questions[i];if(q.format==='discover')break;
+      const last=questions.slice(0,i).map(x=>x.word.id).lastIndexOf(q.word.id);
+      if(last>=0&&i-last<3)break;
+      if(last<0&&discover.some(w=>w.id===q.word.id))break;
+      q.boss=true;bosses++;
+    }
+    return {version:1,id,day,zone,revision:0,index:0,errors:0,status:questions.length?'active':'empty',questions,results:[],feedback:null,draft:{},retryIds:[],activeMs:0,bonusAwarded:false,createdAt:options.now??Date.now(),invalid:selection.invalid||[]};
+  }
+  function answer(session,questionId,result){
+    const q=session?.questions?.[session.index];
+    if(!q||q.id!==questionId||session.status!=='active'||session.feedback||session.results.some(r=>r.questionId===questionId))return {session,accepted:false};
+    const next=copy(session),evaluated=q.format!=='discover'&&!result.neutral;
+    const r={...result,kind:q.kind,questionId,wordId:q.word.id,assisted:!!(result.assisted||q.format!=='recall'||session.draft?.hinted),expectedIndependent:q.expectedIndependent,evaluated};
+    next.results.push(r);next.feedback=r;next.draft={};next.revision++;
+    if(evaluated&&result.ok===false){
+      next.errors++;
+      if(next.errors>=3)next.status='stopped-errors';
+      else if(next.retryIds.length<2&&!next.retryIds.includes(q.word.id)&&next.questions.length<24){
+        const following=next.questions.slice(next.index+1,next.index+3);
+        if(following.length===2&&following.every(x=>x.word.id!==q.word.id)){
+          const retry={...copy(q),id:q.id+':retry',format:'supported',options:null,expectedIndependent:false,boss:false,retry:true,retryOf:q.id};
+          next.questions.splice(next.index+3,0,retry);next.retryIds.push(q.word.id);
+        }
+      }
+    }
+    return {session:next,accepted:true,result:r};
+  }
+  function advance(session){
+    if(!session.feedback)return session;
+    const next=copy(session);next.feedback=null;next.index++;next.revision++;
+    if(next.status==='active'&&next.index>=next.questions.length)next.status='completed';
+    return next;
+  }
+  function edit(session,questionId,draft){
+    if(session.status!=='active'||session.feedback||session.questions[session.index]?.id!==questionId)return session;
+    const next=copy(session);next.draft={...next.draft,...draft};next.revision++;return next;
+  }
+  function tick(session,elapsedMs){const next=copy(session);next.activeMs=(next.activeMs||0)+Math.max(0,Math.min(60000,Number(elapsedMs)||0));return next;}
+  function compatible(question,words){const map=new Map(words.map(w=>[w.id,w]));return [question.word,...(question.options||[])].every(w=>map.has(w.id)&&fingerprint(w)===fingerprint(map.get(w.id)));}
+  function restore(profile,prepared,selection,options){
+    const s=profile.routineSession,day=options.day||dayKey(options.now,options.zone);
+    const valid=s?.version===1&&Array.isArray(s.questions)&&s.questions.length<=24&&Array.isArray(s.results)&&Number.isInteger(s.index)&&s.index>=0&&s.index<=s.questions.length&&s.errors>=0&&s.errors<=3&&['active','completed','stopped-errors','empty','stopped-time'].includes(s.status);
+    if(valid&&s.day===day)return {session:s,history:profile.routineHistory||[]};
+    const history=[...(profile.routineHistory||[])];
+    if(valid)history.push({day:s.day,status:s.status==='active'?'expired':s.status,errors:s.errors,results:s.results,activeMs:s.activeMs});
+    return {session:createSession(prepared,selection,options),history:history.slice(-30)};
+  }
+  return {norm,zoneName,dayKey,addDays,daysBetween,midnight,usable,learning,level,select,recordLearning,fingerprint,createSession,answer,advance,edit,tick,compatible,restore};
 });

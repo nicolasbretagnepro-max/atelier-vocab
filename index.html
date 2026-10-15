@@ -1624,6 +1624,113 @@ function learningFeedbackContent(word,chosen=null) {
     difference:chosen?(normalizeConfusions(word.confusions).find(c=>norm(c.word)===norm(chosen.word))?.difference||(word.qcmDifferences||[]).find(c=>norm(c.word)===norm(chosen.word))?.difference||""):""};
 }
 
+function dailyRoutineOptions(profile=loadProfile()) {
+  const zone=AtelierRoutine.zoneName(profile.routineZone);
+  const now=Date.now();return {zone,now,day:AtelierRoutine.dayKey(now,zone),newPerDay:profile.learningSettings?.newPerDay??2};
+}
+function prepareRoutineWords(words,state,options,allWords=words) {
+  return words.filter(AtelierRoutine.usable).map(word=>{
+    const source=contextAnswer(word,0);
+    return {...word,routineLevel:AtelierRoutine.level(readP(state,word.id),options.day),
+      routineChoices:smartDistractors(word,allWords,2),
+      routineContextChoices:source?smartDistractorsContext(word,allWords,2,source.prompt):[],routineContext:source};
+  });
+}
+function routineReturn(profile,error=null) {return {session:profile.routineSession,state:{progress:profile.progress,meta:profile.meta},error};}
+function loadOrCreateDailyRoutine(words,state) {
+  const profile=loadProfile(),options=dailyRoutineOptions(profile);
+  if(!localStorage.getItem(STORE_PROFILE)){profile.progress=state.progress||{};profile.meta={...DEFAULT_META,...state.meta};}
+  const selected=AtelierRoutine.select(words,profile.progress,options);
+  const ids=new Set([...selected.discover,...selected.review].map(w=>w.id));
+  const prepared=prepareRoutineWords(words.filter(w=>ids.has(w.id)),profile,options,words);
+  const restored=AtelierRoutine.restore(profile,prepared,selected,options);
+  if(restored.session!==profile.routineSession){
+    profile.routineSession=restored.session;profile.routineHistory=restored.history;profile.routineZone=options.zone;
+    if(loadDailyDone()&&profile.dailyDone===options.day){profile.routineSession.status='completed';profile.routineSession.index=profile.routineSession.questions.length;profile.routineSession.questions=[];profile.routineSession.legacyComplete=true;}
+    if(!saveProfile(profile))return routineReturn(profile,'La séance n’a pas pu être sauvegardée. Libère de l’espace puis réessaie.');
+  }
+  return routineReturn(profile);
+}
+function gradeRoutineProfile(profile,question,result,options) {
+  if(result.neutral)return profile;
+  const id=question.word.id,p={...migrateProgressEntry(profile.progress[id])};
+  p.seen=(p.seen||0)+1;
+  if(result.evaluated){
+    p.recentResults=[...(p.recentResults||[]),!!result.ok].slice(-10);
+    if(result.ok){
+      p.correct++;p.streak++;p.firstCorrectDay=p.firstCorrectDay||options.day;p.lastCorrectDay=options.day;
+      p.correctDays={...p.correctDays,[options.day]:1};
+      if(result.kind==='recall'&&!result.assisted){p.prod=Math.min(6,p.prod+1);p.recall++;p.recallStreak++;p.recallDays={...p.recallDays,[options.day]:1};p.firstRecallDay=p.firstRecallDay||options.day;p.lastRecallDay=options.day;}
+      else p.recog=Math.min(6,p.recog+1);
+      if(result.kind==='context')p.context=Math.min(6,p.context+1);
+      p.mastery=Math.min(6,p.mastery+(result.assisted?.5:1));
+    }else{p.wrong++;p.streak=0;p.recallStreak=0;p.lastWrongDay=options.day;p.mastery=Math.max(0,p.mastery-1);}
+  }
+  const recorded=AtelierRoutine.recordLearning(p,result,options);
+  const l=recorded.routineLearning;
+  recorded.learning={...recorded.learning,phase:l.learned?'consolidated':'active',startedDay:l.startedDay,lastSeenDay:options.day,meaningDays:l.meaningDays,independentDays:l.independentDays};
+  recorded.relearning=!!l.relearning;recorded.lapsed=false;recorded.needsRebuild=false;
+  recorded.intervalDays=Math.max(1,AtelierRoutine.daysBetween(options.day,l.dueDay));recorded.lastScheduledDay=options.day;
+  profile.progress={...profile.progress,[id]:recorded};
+  const xp=result.evaluated&&result.ok?result.assisted?5:10:0;
+  const meta=profile.meta||{},last=meta.lastDay;
+  const streak=last===options.day?Math.max(1,meta.streak||1):last&&AtelierRoutine.daysBetween(last,options.day)===1?(meta.streak||0)+1:1;
+  profile.meta={...meta,xp:(meta.xp||0)+xp,lastDay:options.day,streak,practiceDays:{...meta.practiceDays,[options.day]:[...new Set([...(meta.practiceDays?.[options.day]||[]),id])]}};
+  const activity=profile.activity||{},day={answers:0,correct:0,xp:0,modes:{},...activity[options.day]};
+  if(result.evaluated){day.answers++;if(result.ok)day.correct++;}day.xp+=xp;day.modes={...day.modes,daily:(day.modes?.daily||0)+1};
+  profile.activity={...activity,[options.day]:day};return profile;
+}
+function transactDailyRoutine(expected,words,change) {
+  const profile=loadProfile(),current=profile.routineSession,options=dailyRoutineOptions(profile);
+  if(!current||current.day!==options.day)return loadOrCreateDailyRoutine(words,{progress:profile.progress,meta:profile.meta});
+  if(current.id!==expected?.id||current.revision!==expected?.revision||current.createdAt!==expected.createdAt)return routineReturn(profile);
+  const before=JSON.parse(JSON.stringify(profile));
+  const changed=change(profile,current,options);
+  if(!changed)return routineReturn(profile);
+  if(!saveProfile(changed))return routineReturn(before,'Sauvegarde impossible. Ta réponse n’a pas été enregistrée ; réessaie.');
+  return routineReturn(changed);
+}
+function commitDailyRoutine(session,questionId,result,words) {
+  return transactDailyRoutine(session,words,(profile,current,options)=>{
+    const question=current.questions[current.index];if(!question)return null;
+    const stale=!AtelierRoutine.compatible(question,words)||question.options&&isReportedQcm(question.word);
+    const next=AtelierRoutine.answer(current,questionId,stale?{ok:true,neutral:true,reason:'content-changed'}:result);
+    if(!next.accepted)return null;
+    gradeRoutineProfile(profile,question,next.result,options);profile.routineSession=next.session;
+    if(next.session.status==='stopped-errors')profile.dailyDone=options.day;
+    return profile;
+  });
+}
+function continueDailyRoutine(session,words) {
+  return transactDailyRoutine(session,words,(profile,current,options)=>{
+    const next=AtelierRoutine.advance(current);if(next===current)return null;
+    if(next.status==='completed'){
+      profile.dailyDone=options.day;
+      if(!next.bonusAwarded&&next.results.some(r=>r.evaluated&&!r.neutral)){
+        const bonus=ROUTINE_COMPLETION_BONUS;profile.meta={...profile.meta,xp:(profile.meta.xp||0)+bonus};
+        const a=profile.activity[options.day]||{answers:0,correct:0,xp:0,modes:{}};
+        profile.activity={...profile.activity,[options.day]:{...a,xp:(a.xp||0)+bonus}};next.bonusAwarded=true;
+      }
+    }
+    profile.routineSession=next;return profile;
+  });
+}
+function saveDailyRoutineDraft(session,draft,words) {
+  return transactDailyRoutine(session,words,(profile,current,options)=>{
+    const q=current.questions[current.index];if(!q)return null;
+    const next=AtelierRoutine.edit(current,q.id,draft);if(next===current)return null;
+    if(draft.hinted&&!current.draft?.hinted&&q.expectedIndependent&&profile.progress[q.word.id]){
+      profile.progress={...profile.progress,[q.word.id]:AtelierRoutine.recordLearning(profile.progress[q.word.id],{kind:'exposure',assisted:true},options)};
+    }
+    profile.routineSession=next;return profile;
+  });
+}
+function saveDailyRoutineTime(session,elapsedMs,words,finish=false) {
+  return transactDailyRoutine(session,words,(profile,current,options)=>{
+    const next=AtelierRoutine.tick(current,elapsedMs);if(finish){next.status='stopped-time';profile.dailyDone=options.day;}next.revision++;profile.routineSession=next;return profile;
+  });
+}
+
 function routineSummary(log,state) {
   const words=uniqueById(log.map(e=>e.word));
   return {assisted:log.filter(e=>e.ok&&e.kind==="recall"&&e.assisted&&!e.neutral).length,

@@ -1,4 +1,6 @@
 require('./routine-engine.test.cjs');
+require('./routine-session.test.cjs');
+require('./routine-storage.test.cjs');
 require('./mobile-display.test.cjs');
 require('./classic-routine.test.cjs');
 require('./learning.test.cjs');
