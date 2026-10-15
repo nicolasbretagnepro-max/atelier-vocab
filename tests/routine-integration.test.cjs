@@ -23,3 +23,18 @@ test('a resumed home goal keeps its original word count instead of shrinking to 
  function find(t){if(!t||typeof t!=='object')return;if(t.type?.name==='DailyGoal')return t;for(const c of [t.props?.children||[]].flat(9)){const r=find(c);if(r)return r;}}
  assert.equal(find(tree).props.goal,2);assert.equal(a.run('loadProfile().progress[ss.questions[0].word.id].routineLearning.legacy'),false);
 });
+
+test('a damaged imported question still allows the home screen and safe recovery',()=>{
+ const a=app('2026-10-15T09:00:00Z');a.run("var ws=buildWords(SEED_WORDS).slice(0,2);var s={progress:{},meta:{}};var loaded=loadOrCreateDailyRoutine(ws,s);loaded.session.questions[0]=null;loaded.session.errors=2;updateProfilePatch({routineSession:loaded.session});");
+ assert.doesNotThrow(()=>a.render('Dashboard({words:ws,figures:[],state:s,onStartDaily:()=>{}})'));
+ assert.equal(a.run('loadOrCreateDailyRoutine(ws,s).session.status'),'stopped-time');
+ assert.equal(a.run('loadProfile().routineSession.errors'),2);
+});
+
+test('a neutral answer revelation counts as exposure without grading or XP',()=>{
+ const a=app('2026-10-14T09:00:00Z');a.run("var p={...EMPTY_PROGRESS,seen:10,next:addDays(10),routineLearning:{startedDay:'2026-10-01',stage:3,dueDay:'2026-10-25',meaningDays:{'2026-10-01':1,'2026-10-02':1},independentDays:{'2026-10-04':1,'2026-10-08':1},lastExposureDay:'2026-10-08'}};var s=gradeWord({progress:{a:p},meta:{xp:50}},'a','good','guided',0,{kind:'recall',assisted:true,neutral:true,revealed:true});");
+ assert.equal(a.run('s.progress.a.routineLearning.lastExposureDay'),'2026-10-14');
+ assert.equal(a.run('s.progress.a.correct'),0);assert.equal(a.run('s.progress.a.wrong'),0);assert.equal(a.run('s.meta.xp'),50);
+ a.advance(86400000);a.run("var next=gradeWord(s,'a','good','recall',10,{kind:'recall',assisted:false});");
+ assert.equal(a.run('next.progress.a.routineLearning.longGap'),false);assert.equal(a.run('next.progress.a.routineLearning.learned'),false);
+});

@@ -50,3 +50,11 @@ test('an inconsistent or damaged imported session cannot grant fresh lives or re
  const safe=R.restore({routineSession:s},ws,{}, {day:s.day,now:1,zone:s.zone}).session;
  assert.notEqual(safe.status,'active');assert.equal(safe.errors,3);assert.ok(safe.notice);
 });
+
+test('incomplete imported reducers are quarantined with their consumed lives',()=>{
+ for(const mutate of [s=>delete s.retryIds,s=>s.index=s.questions.length,s=>s.draft=null,s=>s.revision='bad']){
+  const s=make();s.errors=2;mutate(s);
+  const safe=R.restore({routineSession:s},ws,{}, {day:s.day,now:1,zone:s.zone}).session;
+  assert.equal(safe.status,'stopped-time');assert.equal(safe.errors,2);assert.ok(safe.notice);
+ }
+});

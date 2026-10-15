@@ -20,3 +20,21 @@ test('changed content is passed neutrally and never penalizes the learner',()=>{
  assert.equal(a.run('result.session.errors'),0);assert.equal(a.run('result.session.results[0].neutral'),true);
  assert.equal(a.run('Object.keys(loadProfile().progress).length'),0);
 });
+
+test('a hint on incompatible content leaves the existing learning proof untouched',()=>{
+ const a=setup();a.run(`var word=ws[0];var p={...EMPTY_PROGRESS,seen:5,next:'2026-10-15',routineLearning:{startedDay:'2026-10-01',stage:2,dueDay:'2026-10-15',meaningDays:{'2026-10-01':1,'2026-10-02':1},independentDays:{'2026-10-04':1,'2026-10-08':1},lastExposureDay:'2026-10-08'}};
+ var selected={review:[word],discover:[]};var prepared=prepareRoutineWords([word],{progress:{[word.id]:p}},dailyRoutineOptions(),ws);session=AtelierRoutine.createSession(prepared,selected,dailyRoutineOptions());updateProfilePatch({routineSession:session,progress:{[word.id]:p}});
+ var changed=ws.map(w=>w.id===word.id?{...w,definition:'Sens mis à jour'}:w);var hinted=saveDailyRoutineDraft(session,{hinted:true},changed);`);
+ assert.equal(a.run('Object.keys(hinted.state.progress[word.id].routineLearning.independentDays).length'),2);
+ assert.equal(a.run('hinted.state.progress[word.id].routineLearning.dueDay'),'2026-10-15');
+ a.run('var graded=commitDailyRoutine(hinted.session,hinted.session.questions[0].id,{ok:true},changed)');
+ assert.equal(a.run('graded.session.results[0].neutral'),true);
+});
+
+test('queued UI drafts and continuations remain bound to the question that triggered them',()=>{
+ const a=setup();a.run(`var oldId=session.questions[0].id;var s=commitDailyRoutine(session,oldId,{ok:true},ws).session;var untouched=saveDailyRoutineDraft(s,{input:'ancien'},ws,oldId);`);
+ assert.equal(a.run('untouched.session.draft.input||null'),null);
+ a.run(`s=commitDailyRoutine(s,s.questions[s.index].id,{ok:true},ws).session;var q=s.questions[s.index];s=commitDailyRoutine(s,q.id,{ok:true},ws).session;var continued=continueDailyRoutine(s,ws,oldId);`);
+ assert.equal(a.run('continued.session.index'),a.run('s.index'));
+ assert.ok(a.run('continued.session.feedback'));
+});

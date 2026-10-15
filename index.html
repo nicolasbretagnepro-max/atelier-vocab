@@ -78,12 +78,12 @@
 <body>
 <div id="root"></div>
 
-<link rel="stylesheet" href="./crossword.css?v=16" />
-<script src="./learning-engine.js?v=16"></script>
-<script src="./routine-engine.js?v=16"></script>
-<script type="text/babel" src="./routine-ui.jsx?v=16"></script>
-<script src="./crossword-engine.js?v=16"></script>
-<script type="text/babel" src="./crossword-ui.jsx?v=16"></script>
+<link rel="stylesheet" href="./crossword.css?v=17" />
+<script src="./learning-engine.js?v=17"></script>
+<script src="./routine-engine.js?v=17"></script>
+<script type="text/babel" src="./routine-ui.jsx?v=17"></script>
+<script src="./crossword-engine.js?v=17"></script>
+<script type="text/babel" src="./crossword-ui.jsx?v=17"></script>
 <script type="text/babel">
 const { useState, useEffect, useMemo, useCallback, useRef } = React;
 
@@ -1372,8 +1372,13 @@ function observeRoutineProgress(x,previous,event,ok) {
   x.learning={...x.learning,phase:recorded.routineLearning.learned?'consolidated':'active'};
 }
 function gradeWord(state, id, rating, mode = "recog", customXp, evidence = null) {
-  // A disputed question is neither a success nor a failure.
-  if (evidence?.neutral) return state;
+  // A neutral revelation is exposure, without a correct/wrong answer or reward.
+  if (evidence?.neutral) {
+    const previous=state.progress?.[id];
+    if(!evidence.revealed||!previous?.routineLearning)return state;
+    const ns={...state,progress:{...state.progress,[id]:AtelierRoutine.recordLearning(previous,{kind:'exposure',assisted:true},dailyRoutineOptions())}};
+    saveProgress(ns);return ns;
+  }
   const ns = { ...state, progress:{ ...(state.progress || {}) } };
   const x = migrateProgressEntry(readP(ns, id));
   const previous = { ...x };
@@ -1715,8 +1720,9 @@ function commitDailyRoutine(session,questionId,result,words) {
     return profile;
   });
 }
-function continueDailyRoutine(session,words) {
+function continueDailyRoutine(session,words,questionId=session.feedback?.questionId) {
   return transactDailyRoutine(session,words,(profile,current,options)=>{
+    if(current.feedback?.questionId!==questionId)return null;
     const next=AtelierRoutine.advance(current);if(next===current)return null;
     if(next.status==='completed'){
       profile.dailyDone=options.day;
@@ -1729,11 +1735,11 @@ function continueDailyRoutine(session,words) {
     profile.routineSession=next;return profile;
   });
 }
-function saveDailyRoutineDraft(session,draft,words) {
+function saveDailyRoutineDraft(session,draft,words,questionId=session.questions[session.index]?.id) {
   return transactDailyRoutine(session,words,(profile,current,options)=>{
-    const q=current.questions[current.index];if(!q)return null;
+    const q=current.questions[current.index];if(!q||q.id!==questionId)return null;
     const next=AtelierRoutine.edit(current,q.id,draft);if(next===current)return null;
-    if(draft.hinted&&!current.draft?.hinted&&q.expectedIndependent&&profile.progress[q.word.id]){
+    if(draft.hinted&&!current.draft?.hinted&&q.expectedIndependent&&AtelierRoutine.compatible(q,words)&&profile.progress[q.word.id]){
       profile.progress={...profile.progress,[q.word.id]:AtelierRoutine.recordLearning(profile.progress[q.word.id],{kind:'exposure',assisted:true},options)};
     }
     profile.routineSession=next;return profile;
@@ -2217,7 +2223,8 @@ function Dashboard({words,figures,state,settings=loadProfile().learningSettings,
   const planned=buildDailySession(state,words,settings);
   const storedRoutine=loadProfile().routineSession;
   const savedRoutine=storedRoutine?.day===dailyRoutineOptions().day?storedRoutine:null;
-  const plannedCount=savedRoutine?.questions?.length?new Set(savedRoutine.questions.map(q=>q.word.id)).size:planned.review.length;
+  const savedWordIds=Array.isArray(savedRoutine?.questions)?savedRoutine.questions.map(q=>q?.word?.id).filter(Boolean):[];
+  const plannedCount=savedWordIds.length?new Set(savedWordIds).size:planned.review.length;
   const recommended = fragile > 0 ? "Réviser les mots fragiles" : due > 0 ? "Revoir les mots dus" : routineDone ? "Faire un quiz court" : "Lancer la routine";
 
   return (
@@ -2349,8 +2356,8 @@ function GuidedRecall({word,level=1,context=false,exampleIndex=0,kind="recall",o
       <Btn label="Valider" variant="primary" full onClick={submit} disabled={!value.trim()}/>
       <div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:10}}>
         <Btn label="Indice" small variant="ghost" onClick={()=>setHinted(true)} disabled={hinted}/>
-        <Btn label="Revoir le mot" small variant="ghost" onClick={()=>setResult({ok:true,assisted:true,neutral:true,kind:context?"context":kind})}/>
-        {guided>=3&&<Btn label="Autre réponse possible" small variant="ghost" onClick={()=>setResult({ok:true,assisted:true,neutral:true,kind})}/>}
+        <Btn label="Revoir le mot" small variant="ghost" onClick={()=>setResult({ok:true,assisted:true,neutral:true,revealed:true,kind:context?"context":kind})}/>
+        {guided>=3&&<Btn label="Autre réponse possible" small variant="ghost" onClick={()=>setResult({ok:true,assisted:true,neutral:true,revealed:true,kind})}/>}
       </div>
     </>:<div aria-live="polite">
       <p style={{fontSize:16,fontWeight:800,color:result.neutral?C.blue:result.ok?C.green:C.orange}}>{result.neutral?"Reprenons le mot ensemble.":result.ok?result.assisted?"Bien retrouvé avec de l’aide ✓":"Retrouvé sans aide ✓":"Ce mot mérite une nouvelle rencontre."}</p>
@@ -3370,7 +3377,7 @@ function StatsTab({words,figures=[],state,onOpenImport,onReset,onExport,onSync,o
     <div style={{display:"flex",flexDirection:"column",gap:14}}>
       <div className="stats-grid">
         <StatCard icon="📖" label="Total" value={total} color={C.blue} filterKey="Tous"/>
-        <StatCard icon="✅" label="Maîtrisés" value={mastered} color={C.green} sub="4 jours, 14j d'écart, 85%+" filterKey="Maîtrisé"/>
+        <StatCard icon="✅" label="Maîtrisés" value={mastered} color={C.green} sub="Rappels espacés confirmés" filterKey="Maîtrisé"/>
         <StatCard icon="🔄" label="À revoir" value={dueN} color={C.red} filterKey="À revoir"/>
         <StatCard icon="⚠️" label="Fragiles" value={fragile} color={C.orange} sub="Difficultés récentes" filterKey="Fragile"/>
         <StatCard icon="👁" label="Vus" value={seen} color={C.purple} filterKey="En cours"/>
@@ -4181,7 +4188,7 @@ function App() {
     stopCrosswordWorker();const id=++crosswordRequest.current;
     crosswordGraded.current=new Set();setCrosswordOpen(true);setCrossword({status:"loading"});
     try{
-      const worker=new Worker("./crossword-worker.js?v=16");crosswordWorker.current=worker;
+      const worker=new Worker("./crossword-worker.js?v=17");crosswordWorker.current=worker;
       worker.onmessage=event=>{
         if(event.data.id!==crosswordRequest.current||crosswordWorker.current!==worker)return;
         const result=event.data.result;stopCrosswordWorker();

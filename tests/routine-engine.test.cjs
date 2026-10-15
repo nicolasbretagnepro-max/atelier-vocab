@@ -51,3 +51,9 @@ test('legacy future dates and histories survive normalization; DST dates remain 
  assert.equal(R.dayKey(Date.parse('2026-10-24T22:30:00Z'),'Europe/Paris'),'2026-10-25');
  assert.equal(R.addDays('2026-10-25',1),'2026-10-26');
 });
+
+test('an invalid imported due day falls back to the existing schedule',()=>{
+ const progress={0:{seen:5,next:'2026-10-01',routineLearning:{dueDay:'invalid'}}};
+ assert.equal(R.select(words,progress,at('2026-10-15')).review[0]?.id,'0');
+ assert.equal(R.recordLearning(progress[0],{kind:'meaning',ok:true},at('2026-10-15')).routineLearning.dueDay,'2026-10-16');
+});

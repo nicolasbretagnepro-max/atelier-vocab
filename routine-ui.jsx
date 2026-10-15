@@ -21,7 +21,10 @@ function RoutineExample({word,index=0}) {
   </p>;
 }
 function routineDefinition(word) {
-  return [word.definition,word.compact].find(t=>t&&!textContainsAnswer(t,word))||word.definition||word.compact;
+  const choices=[word.definition,word.compact].filter(Boolean);
+  const safe=choices.find(t=>!textContainsAnswer(t,word));
+  if(safe)return safe;
+  return String(choices[0]||'').replace(new RegExp(`(?<![\\p{L}])${escapeRegExp(word.word)}(?![\\p{L}])`,'giu'),'[…]');
 }
 function RoutineExercise({question:q,draft={},onDraft,onAnswer,words}) {
   const word=q.word,definition=routineDefinition(word),source=word.routineContext||contextAnswer(word,q.exampleIndex);
@@ -152,8 +155,8 @@ function DailyTab({words,state,setState,onMilestone,onGoReview,onGoQuiz,onGoHome
     {error}
     {s.activeMs>=600000&&!s.feedback&&<Card><p style={{lineHeight:1.6}}>Tu as travaillé dix minutes. Tu peux faire une pause ou consulter ton bilan.</p><Btn label="Voir mon bilan" variant="ghost" full onClick={()=>run(session=>saveDailyRoutineTime(session,0,wordsRef.current,true))}/>{onGoHome&&<Btn label="Reprendre plus tard" variant="ghost" full onClick={onGoHome}/>}</Card>}
     <Card className="question-card">
-      {s.feedback?<RoutineCorrection question={q} result={s.feedback} errors={s.errors} onContinue={()=>run(session=>continueDailyRoutine(session,wordsRef.current))}/>:
-        q&&<RoutineExercise key={q.id} question={q} draft={s.draft} words={words} onDraft={draft=>run(session=>saveDailyRoutineDraft(session,draft,wordsRef.current))} onAnswer={submit}/>}
+      {s.feedback?<RoutineCorrection question={q} result={s.feedback} errors={s.errors} onContinue={()=>run(session=>continueDailyRoutine(session,wordsRef.current,q?.id))}/>:
+        q&&<RoutineExercise key={q.id} question={q} draft={s.draft} words={words} onDraft={draft=>run(session=>saveDailyRoutineDraft(session,draft,wordsRef.current,q.id))} onAnswer={submit}/>}
     </Card>
   </div>;
 }

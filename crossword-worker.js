@@ -1,5 +1,5 @@
 'use strict';
-importScripts('./crossword-engine.js?v=16');
+importScripts('./crossword-engine.js?v=17');
 self.onmessage=event=>{
   const {id,items,options}=event.data||{};
   try{self.postMessage({id,result:AtelierCrossword.createPuzzle(Array.isArray(items)?items:[],options||{})});}

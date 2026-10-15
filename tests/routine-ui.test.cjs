@@ -29,6 +29,10 @@ test('the matcher cannot accept a different existing corpus word as a spelling m
  assert.equal(a.run("routineAnswerMatches('exultre',w,[w])"),true);
  assert.equal(a.run("routineAnswerMatches('EXULTER',w,[w])"),true);
 });
+test('a definition containing the target never exposes it in an autonomous prompt',()=>{
+ const a=app();a.run("var w=buildWord({word:'Ibérique',definition_courte:'Relatif à la péninsule Ibérique',definition:'Relatif à la péninsule Ibérique, à l’Espagne ou au Portugal.'});");
+ assert.equal(a.run('textContainsAnswer(routineDefinition(w),w)'),false);assert.match(a.run('routineDefinition(w)'),/Espagne/);
+});
 
 test('daily UI shows the third correction before its stopped bilan and awards no completion bonus',async()=>{
  const a=app('2026-10-15T09:00:00Z');

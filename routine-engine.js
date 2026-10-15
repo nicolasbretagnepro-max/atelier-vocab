@@ -9,12 +9,13 @@
   function addDays(day,n){return new Date(Date.parse(day+'T12:00:00Z')+n*DAY).toISOString().slice(0,10);}
   const daysBetween=(a,b)=>a&&b?Math.round((Date.parse(b+'T12:00:00Z')-Date.parse(a+'T12:00:00Z'))/DAY):0;
   function midnight(day,zone){const target=Date.parse(day+'T00:00:00Z');let time=target;for(let i=0;i<3;i++){const p=parts(time,zone);const represented=Date.parse(`${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:${p.second}Z`);time+=target-represented;}return new Date(time).toISOString();}
-  const validDays=value=>Object.fromEntries(Object.entries(value||{}).filter(([d,n])=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&n).map(([d])=>[d,1]));
+  const validDay=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+'T12:00:00Z'))&&new Date(d+'T12:00:00Z').toISOString().slice(0,10)===d;
+  const validDays=value=>Object.fromEntries(Object.entries(value||{}).filter(([d,n])=>validDay(d)&&n).map(([d])=>[d,1]));
   function learning(p={},day){const old=p.routineLearning||{};return {...old,version:1,legacy:old.legacy??!!p.seen,
     startedDay:old.startedDay||p.learning?.startedDay||p.firstCorrectDay||day,
     stage:Math.max(0,Math.min(8,Number(old.stage)||0)),meaningDays:validDays(old.meaningDays),independentDays:validDays(old.independentDays),
     learned:!!old.learned,retained:!!old.retained,longGap:!!old.longGap,
-    lastExposureDay:old.lastExposureDay||null,dueDay:old.dueDay||null};}
+    lastExposureDay:validDay(old.lastExposureDay)?old.lastExposureDay:null,dueDay:validDay(old.dueDay)?old.dueDay:null};}
   function usable(w){return !!(w&&String(w.word||'').trim()&&String(w.compact||w.definition||'').trim());}
   function level(p={},day){const l=learning(p,day);if(l.relearning)return 1;
     const count=Object.keys(l.meaningDays).filter(d=>d<day).length;
@@ -24,8 +25,8 @@
   function select(words,progress={},options={}){
     const now=options.now??Date.now(),zone=zoneName(options.zone),day=options.day||dayKey(now,zone);
     const list=[...new Map((words||[]).filter(usable).map(w=>[w.id,w])).values()],p=w=>progress[w.id]||{};
-    const due=w=>{const x=p(w);if(!x.seen)return false;const d=x.routineLearning?.dueDay;return d?d<=day:!Number.isFinite(Date.parse(x.next))||Date.parse(x.next)<=now;};
-    const dueDate=w=>p(w).routineLearning?.dueDay||(Number.isFinite(Date.parse(p(w).next))?String(p(w).next).slice(0,10):day);
+    const due=w=>{const x=p(w);if(!x.seen)return false;const d=x.routineLearning?.dueDay;return validDay(d)?d<=day:!Number.isFinite(Date.parse(x.next))||Date.parse(x.next)<=now;};
+    const dueDate=w=>validDay(p(w).routineLearning?.dueDay)?p(w).routineLearning.dueDay:(Number.isFinite(Date.parse(p(w).next))?String(p(w).next).slice(0,10):day);
     const dueWords=list.filter(due).sort((a,b)=>dueDate(a).localeCompare(dueDate(b))||
       String(p(b).lastWrongDay||'').localeCompare(String(p(a).lastWrongDay||''))||
       String(p(a).routineLearning?.lastExposureDay||p(a).learning?.lastSeenDay||'').localeCompare(String(p(b).routineLearning?.lastExposureDay||p(b).learning?.lastSeenDay||''))||String(a.id).localeCompare(String(b.id)));
@@ -135,7 +136,15 @@
   function compatible(question,words){const map=new Map(words.map(w=>[w.id,w]));return [question.word,...(question.options||[])].every(w=>map.has(w.id)&&fingerprint(w)===fingerprint(map.get(w.id)));}
   function restore(profile,prepared,selection,options){
     const s=profile.routineSession,day=options.day||dayKey(options.now,options.zone);
-    const valid=s?.version===1&&typeof s.id==='string'&&Array.isArray(s.questions)&&s.questions.length<=24&&s.questions.every(q=>q&&typeof q.id==='string'&&usable(q.word)&&['discover','meaning','context','supported','recall'].includes(q.format)&&(!q.options||Array.isArray(q.options)&&q.options.every(usable)))&&Array.isArray(s.results)&&s.results.length<=24&&s.results.every(r=>r&&typeof r.questionId==='string')&&Number.isInteger(s.index)&&s.index>=0&&s.index<=s.questions.length&&s.errors>=0&&s.errors<=3&&['active','completed','stopped-errors','empty','stopped-time'].includes(s.status);
+    const valid=s?.version===1&&typeof s.id==='string'&&Number.isFinite(s.createdAt)&&Number.isInteger(s.revision)&&s.revision>=0&&
+      Array.isArray(s.retryIds)&&s.retryIds.length<=2&&s.retryIds.every(id=>typeof id==='string')&&
+      s.draft&&typeof s.draft==='object'&&!Array.isArray(s.draft)&&(s.draft.input===undefined||typeof s.draft.input==='string')&&(s.draft.hinted===undefined||typeof s.draft.hinted==='boolean')&&
+      Number.isFinite(s.activeMs)&&s.activeMs>=0&&Array.isArray(s.questions)&&s.questions.length<=24&&
+      s.questions.every(q=>q&&typeof q.id==='string'&&usable(q.word)&&['discover','meaning','context','supported','recall'].includes(q.format)&&(!q.options||Array.isArray(q.options)&&q.options.every(usable)))&&
+      Array.isArray(s.results)&&s.results.length<=24&&s.results.every(r=>r&&typeof r.questionId==='string')&&
+      Number.isInteger(s.index)&&s.index>=0&&s.index<=s.questions.length&&(s.status!=='active'||s.index<s.questions.length)&&
+      (!s.feedback||s.feedback.questionId===s.questions[s.index]?.id)&&Number.isInteger(s.errors)&&s.errors>=0&&s.errors<=3&&
+      ['active','completed','stopped-errors','empty','stopped-time'].includes(s.status);
     if(valid&&s.day===day)return {session:s.errors>=3&&s.status==='active'?{...s,status:'stopped-errors'}:s,history:profile.routineHistory||[]};
     if(s&&s.day===day&&!valid){
       const safe=createSession([],{},options);safe.status='stopped-time';safe.errors=Math.max(0,Math.min(3,Number(s.errors)||0));safe.notice='La sauvegarde de cette séance est incomplète. Tes acquis sont conservés ; les modes libres restent accessibles.';
