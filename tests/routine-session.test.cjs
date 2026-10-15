@@ -43,3 +43,10 @@ test('day rollover archives yesterday rather than replenishing lives inside yest
  const result=R.restore(profile,ws,{discover:[],review:[]},{day:'2026-10-16',now:2,zone:'Europe/Paris'});
  assert.equal(result.session.day,'2026-10-16');assert.equal(result.session.errors,0);assert.equal(result.history[0].errors,2);assert.equal(result.history[0].status,'expired');
 });
+test('an inconsistent or damaged imported session cannot grant fresh lives or render a broken question',()=>{
+ const s=make();s.errors=3;s.status='active';
+ assert.equal(R.restore({routineSession:s},ws,{}, {day:s.day,now:1,zone:s.zone}).session.status,'stopped-errors');
+ s.questions[0]=null;
+ const safe=R.restore({routineSession:s},ws,{}, {day:s.day,now:1,zone:s.zone}).session;
+ assert.notEqual(safe.status,'active');assert.equal(safe.errors,3);assert.ok(safe.notice);
+});

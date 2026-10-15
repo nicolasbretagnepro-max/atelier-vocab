@@ -78,12 +78,12 @@
 <body>
 <div id="root"></div>
 
-<link rel="stylesheet" href="./crossword.css?v=15" />
-<script src="./learning-engine.js?v=15"></script>
+<link rel="stylesheet" href="./crossword.css?v=16" />
+<script src="./learning-engine.js?v=16"></script>
 <script src="./routine-engine.js?v=16"></script>
 <script type="text/babel" src="./routine-ui.jsx?v=16"></script>
-<script src="./crossword-engine.js?v=15"></script>
-<script type="text/babel" src="./crossword-ui.jsx?v=15"></script>
+<script src="./crossword-engine.js?v=16"></script>
+<script type="text/babel" src="./crossword-ui.jsx?v=16"></script>
 <script type="text/babel">
 const { useState, useEffect, useMemo, useCallback, useRef } = React;
 
@@ -599,7 +599,7 @@ cloze: examples[0]?.cloze || null,
 exampleType: examples[0]?.type || "",
 
 clozeType: examples[0]?.clozeType || "",
-    
+
     confusions: normalizeConfusions(w.confusions || w.mots_proches || w.motsProches || w.near || []),
     qcmDefinition: String(w.qcm_definition || w.qcmDefinition || ""),
     qcmDistractors: w.qcm_distractors || w.qcmDistractors || [],
@@ -910,7 +910,7 @@ function normalizeLoadedProgress(data) {
 
 function normalizeLearningSettings(value={}) {
   const n=Number(value?.newPerDay);
-  return {newPerDay:Number.isFinite(n)?Math.max(1,Math.min(3,Math.round(n))):2};
+  return {newPerDay:Number.isFinite(n)?Math.max(1,Math.min(2,Math.round(n))):2};
 }
 
 function defaultProfile() {
@@ -1333,6 +1333,7 @@ function recallDayCount(x) {
 
 function isMasteredProgress(state, w) {
   const x = readP(state, w.id);
+  if(x.routineLearning?.learned&&!x.routineLearning.relearning)return true;
   return (
     !isDue(state, w) &&
     !x.lapsed &&
@@ -1362,6 +1363,14 @@ function wordStatus(state, w) {
   return "En cours";
 }
 
+function observeRoutineProgress(x,previous,event,ok) {
+  if(!previous.routineLearning)return;
+  const options=dailyRoutineOptions();
+  const actual=event.kind==='discover'?{kind:'exposure',ok:true}:{...event,ok};
+  const recorded=AtelierRoutine.recordLearning({...x,routineLearning:previous.routineLearning},actual,options);
+  x.routineLearning=recorded.routineLearning;x.next=recorded.next;
+  x.learning={...x.learning,phase:recorded.routineLearning.learned?'consolidated':'active'};
+}
 function gradeWord(state, id, rating, mode = "recog", customXp, evidence = null) {
   // A disputed question is neither a success nor a failure.
   if (evidence?.neutral) return state;
@@ -1377,6 +1386,7 @@ function gradeWord(state, id, rating, mode = "recog", customXp, evidence = null)
   x.seen = (x.seen || 0) + 1;
   if (mode === "discover") {
     if (!x.next) x.next = addDays(1);
+    observeRoutineProgress(x,previous,event,true);
     const meta = { ...DEFAULT_META, ...(ns.meta || {}) };
     meta.xp += typeof customXp === "number" ? customXp : 0;
     ns.meta = recordDailyPractice(meta,id);
@@ -1435,6 +1445,7 @@ function gradeWord(state, id, rating, mode = "recog", customXp, evidence = null)
     : scheduleReview(previous, rating);
   for (const key of ["easeFactor", "intervalDays", "repetitions", "next", "lastScheduledDay", "relearning"]) x[key] = scheduled[key];
   if(!x.next)x.next=addDays(1);
+  observeRoutineProgress(x,previous,event,rating!=="again");
 
   const meta = { ...DEFAULT_META, ...(ns.meta || {}) };
   const _xpD = (typeof customXp === "number") ? customXp : (rating === "again" ? 0 : 10); meta.xp = (meta.xp || 0) + _xpD;
@@ -1476,7 +1487,7 @@ function learningLoad(state, words) {
 }
 
 function dailyNewWordLimit(state, words) {
-  return AtelierLearning.selectDaily(words,state,loadProfile().learningSettings,localDateKey(),Date.now()).discover.length;
+  return AtelierRoutine.select(words,state.progress||{},dailyRoutineOptions()).discover.length;
 }
 
 function shuffleAwayFrom(items, reference = []) {
@@ -1540,17 +1551,16 @@ function getMotDuJour(words) {
 }
 
 function buildDailySession(state, words, options=loadProfile().learningSettings) {
-  const selected=AtelierLearning.selectDaily(words,state,options,localDateKey(),Date.now());
-  const {active,due,waiting,newLimit}=selected;
-  const review=uniqueById([...selected.discover,...active,...due]);
-  const discover=selected.discover.length?selected.discover:review.slice(0,2);
-  const levels=Object.fromEntries(review.map(w=>[w.id,AtelierLearning.level(readP(state,w.id),localDateKey())]));
-  const association=shuffle(review);
-  const production=shuffle(review).slice(0,4);
-  const context=shuffleAwayFrom(uniqueById([...discover,...shuffle(active)]).filter(w=>w.hasRealExample).slice(0,4),association);
-  const boss=shuffleAwayFrom(uniqueById([...discover,...shuffle(active),...due]).slice(0,3),context);
-  const questionCount=discover.length+association.length+context.length+production.length+boss.length;
-  return {discover,review,association,context,production,boss,active,due,waiting,newLimit,levels,questionCount};
+  const settings={...dailyRoutineOptions(),...options};
+  const selected=AtelierRoutine.select(words,state.progress||{},settings);
+  const review=uniqueById([...selected.discover,...selected.review]);
+  const prepared=review.map(w=>({...w,routineLevel:AtelierRoutine.level(readP(state,w.id),settings.day)}));
+  const plan=AtelierRoutine.createSession(prepared,selected,settings);
+  const items=predicate=>plan.questions.filter(predicate).map(q=>q.word);
+  return {...selected,review,active:selected.review.filter(w=>AtelierLearning.normalize(readP(state,w.id),settings.day).phase==='active'),
+    due:selected.review.filter(w=>AtelierLearning.normalize(readP(state,w.id),settings.day).phase==='consolidated'),
+    association:items(q=>q.kind==='meaning'&&!q.boss),context:items(q=>q.kind==='context'&&!q.boss),production:items(q=>q.kind==='recall'&&!q.boss),boss:items(q=>q.boss),
+    levels:Object.fromEntries(prepared.map(w=>[w.id,w.routineLevel])),questionCount:plan.questions.length};
 }
 
 function buildCrosswordCandidates(state,words) {
@@ -1648,7 +1658,7 @@ function loadOrCreateDailyRoutine(words,state) {
   const restored=AtelierRoutine.restore(profile,prepared,selected,options);
   if(restored.session!==profile.routineSession){
     profile.routineSession=restored.session;profile.routineHistory=restored.history;profile.routineZone=options.zone;
-    if(loadDailyDone()&&profile.dailyDone===options.day){profile.routineSession.status='completed';profile.routineSession.index=profile.routineSession.questions.length;profile.routineSession.questions=[];profile.routineSession.legacyComplete=true;}
+    if(loadDailyDone()&&profile.dailyDone===options.day){profile.routineSession.status='completed';profile.routineSession.index=profile.routineSession.questions.length;profile.routineSession.questions=[];profile.routineSession.index=0;profile.routineSession.legacyComplete=true;}
     if(!saveProfile(profile))return routineReturn(profile,'La séance n’a pas pu être sauvegardée. Libère de l’espace puis réessaie.');
   }
   return routineReturn(profile);
@@ -1656,6 +1666,7 @@ function loadOrCreateDailyRoutine(words,state) {
 function gradeRoutineProfile(profile,question,result,options) {
   if(result.neutral)return profile;
   const id=question.word.id,p={...migrateProgressEntry(profile.progress[id])};
+  if(!p.seen&&!p.routineLearning)p.routineLearning={legacy:false,startedDay:options.day};
   p.seen=(p.seen||0)+1;
   if(result.evaluated){
     p.recentResults=[...(p.recentResults||[]),!!result.ok].slice(-10);
@@ -2204,20 +2215,23 @@ function Dashboard({words,figures,state,settings=loadProfile().learningSettings,
   const today = loadActivity()[localDateKey()] || {answers:0,correct:0,xp:0};
   const routineDone = loadDailyDone();
   const planned=buildDailySession(state,words,settings);
+  const storedRoutine=loadProfile().routineSession;
+  const savedRoutine=storedRoutine?.day===dailyRoutineOptions().day?storedRoutine:null;
+  const plannedCount=savedRoutine?.questions?.length?new Set(savedRoutine.questions.map(q=>q.word.id)).size:planned.review.length;
   const recommended = fragile > 0 ? "Réviser les mots fragiles" : due > 0 ? "Revoir les mots dus" : routineDone ? "Faire un quiz court" : "Lancer la routine";
 
   return (
     <div style={{display:"flex",flexDirection:"column",gap:14,animation:"fadeSlideIn 0.25s ease"}}>
-      <DailyGoal meta={state.meta} goal={Math.max(1,Math.min(5,planned.review.length))} now={now}/>
-      <Btn label={routineDone ? "Routine du jour terminée" : "Ma routine du jour"} variant="primary" full onClick={onStartDaily} disabled={routineDone}/>
+      <DailyGoal meta={state.meta} goal={Math.max(1,Math.min(5,plannedCount))} now={now}/>
+      <Btn label={routineDone ? "Voir le bilan du jour" : savedRoutine?.results?.length ? "Reprendre ma routine" : "Ma routine du jour"} variant="primary" full onClick={onStartDaily} />
       <Card>
         <p style={{fontSize:16,fontWeight:800,margin:"0 0 8px"}}>Ton rythme · 5 à 10 minutes</p>
         <label style={{fontSize:15,lineHeight:1.5}}>Nouveaux mots par jour
           <select aria-label="Nouveaux mots par jour" value={settings.newPerDay} onChange={e=>onSettingsChange?.(normalizeLearningSettings({newPerDay:e.target.value}))} style={{fontSize:16,padding:10,marginLeft:10,borderRadius:10,border:`1px solid ${C.border}`,background:C.solid}}>
-            {[1,2,3].map(n=><option key={n} value={n}>{n}</option>)}
+            {[1,2].map(n=><option key={n} value={n}>{n}</option>)}
           </select>
         </label>
-        <p style={{fontSize:14,color:C.sub,lineHeight:1.5,margin:"10px 0 0"}}>{planned.active.length} mots en apprentissage · {planned.discover.length} nouveautés · {planned.due.length} anciennes révisions. La routine alterne nouveautés, mots en apprentissage et révisions dues, sur dix mots au maximum.</p>
+        <p style={{fontSize:14,color:C.sub,lineHeight:1.5,margin:"10px 0 0"}}>{savedRoutine?.status==='active'?`Ta séance est préparée : ${plannedCount} mots au total, ${3-savedRoutine.errors} vie${3-savedRoutine.errors>1?'s':''} restante${3-savedRoutine.errors>1?'s':''}. Reprends exactement où tu en étais.`:routineDone?'Ta séance du jour est sauvegardée. Le bilan reste accessible ; les prochaines échéances sont conservées.':`${planned.active.length} mots en apprentissage · ${planned.discover.length} nouveautés · ${planned.due.length} anciennes révisions. Jusqu’à dix mots distincts, sans révision avant son échéance.`}</p>
         {planned.waiting>0&&<p style={{fontSize:13,color:C.sub}}>{planned.waiting} autres mots en cours seront repris à tour de rôle pour garder une séance courte.</p>}
       </Card>
       <Card style={{background:`${C.indigo}08`}}><h3 style={{fontSize:18,margin:"0 0 6px"}}>🧩 Mots croisés</h3><p style={{fontSize:14,color:C.sub,lineHeight:1.5,margin:"0 0 12px"}}>Retrouve tes mots dans une petite grille. Une découverte guidée est proposée si les mots sont nouveaux.</p><Btn label="Jouer aux mots croisés" full onClick={onStartCrossword}/></Card>
@@ -2256,7 +2270,7 @@ function Dashboard({words,figures,state,settings=loadProfile().learningSettings,
           <div style={{display:"flex",gap:6,flexWrap:"wrap",justifyContent:"flex-end"}}><Pill label={`${total} mots`} color={C.blue}/><Pill label={`${figuresTotal} figures`} color={C.indigo}/></div>
         </div>
         <div className="choice-grid">
-          <SessionButton title="Routine complète" subtitle="Découverte, contexte, rappel actif et boss." icon="☀️" color={C.blue} onClick={onStartDaily}/>
+          <SessionButton title="Routine complète" subtitle="Découverte, exercices progressifs et trois vies." icon="☀️" color={C.blue} onClick={onStartDaily}/>
           <SessionButton title="Séance courte" subtitle="Flashcards et rappel de quelques mots." icon="⏱" color={C.blue} onClick={onStartShort}/>
           <SessionButton title="Révision rapide" subtitle="Revoir les mots déjà rencontrés." icon="📚" color={C.purple} onClick={onStartReview}/>
           <SessionButton title="Mots fragiles" subtitle="Priorité aux erreurs récurrentes." icon="⚠" color={C.orange} onClick={onStartFragile}/>
@@ -2776,7 +2790,7 @@ function NuanceQuiz({words,state,setState,onMilestone,onBackToQuick}) {
           <div style={{marginTop:14,animation:"fadeSlideIn 0.25s ease"}}>
             <p style={{fontSize:13,color:wrong?C.red:C.green,fontWeight:800,margin:"0 0 8px"}}>{wrong ? "À corriger" : "Correct"}</p>
             <LearningFeedback word={current} chosen={q.options.find(o=>o.id===selected)}/>
-            
+
             <Btn label="Continuer" variant="primary" full onClick={continueNext}/>
           </div>
         )}
@@ -3407,8 +3421,8 @@ function StatsTab({words,figures=[],state,onOpenImport,onReset,onExport,onSync,o
         </p>
         <div style={{display:"flex",flexDirection:"column",gap:8}}>
           <Btn label="Mettre à jour le vocabulaire" variant="primary" full onClick={onOpenImport}/>
-          {canReloadRemote && <Btn label="Recharger vocabulaire depuis GitHub" variant="ghost" full onClick={onReloadRemote}/>} 
-          {canReloadFigures && <Btn label="Recharger figures depuis GitHub" variant="ghost" full onClick={onReloadFigures}/>} 
+          {canReloadRemote && <Btn label="Recharger vocabulaire depuis GitHub" variant="ghost" full onClick={onReloadRemote}/>}
+          {canReloadFigures && <Btn label="Recharger figures depuis GitHub" variant="ghost" full onClick={onReloadFigures}/>}
           <div style={{display:"flex",gap:8}}>
             <Btn label="Exporter profil" variant="ghost" full onClick={onExport}/>
             <Btn label="Importer profil" variant="ghost" full onClick={onSync}/>
@@ -4167,7 +4181,7 @@ function App() {
     stopCrosswordWorker();const id=++crosswordRequest.current;
     crosswordGraded.current=new Set();setCrosswordOpen(true);setCrossword({status:"loading"});
     try{
-      const worker=new Worker("./crossword-worker.js?v=15");crosswordWorker.current=worker;
+      const worker=new Worker("./crossword-worker.js?v=16");crosswordWorker.current=worker;
       worker.onmessage=event=>{
         if(event.data.id!==crosswordRequest.current||crosswordWorker.current!==worker)return;
         const result=event.data.result;stopCrosswordWorker();
@@ -4324,7 +4338,7 @@ function App() {
     const fresh = {progress:{},meta:{...DEFAULT_META}};
     saveProgress(fresh);
     try { localStorage.removeItem(STORE_MILESTONE); } catch {}
-    updateProfilePatch({ progress:{}, meta:{...DEFAULT_META}, milestones:[], dailyDone:null });
+    updateProfilePatch({ progress:{}, meta:{...DEFAULT_META}, milestones:[], dailyDone:null, routineSession:null, routineHistory:[] });
     clearDailyDone();
     setState(fresh);
     setShowReset(false);
@@ -4362,6 +4376,7 @@ function App() {
     if (profileData.profile && typeof profileData.profile === "object") {
       updateProfilePatch({ profile: { ...loadProfile().profile, ...profileData.profile } });
     }
+    updateProfilePatch({routineSession:profileData.routineSession||null,routineHistory:Array.isArray(profileData.routineHistory)?profileData.routineHistory.slice(-30):[],routineZone:AtelierRoutine.zoneName(profileData.routineZone)});
     setShowSync(false);
   };
 
@@ -4419,7 +4434,7 @@ function App() {
 
   return (
     <div style={{minHeight:"100vh",background:C.bg}}>
-      {milestone&&<MilestoneToast milestone={milestone} onDone={()=>setMilestone(null)}/>} 
+      {milestone&&<MilestoneToast milestone={milestone} onDone={()=>setMilestone(null)}/>}
 
       <div inert={crosswordOpen?"":undefined} style={{maxWidth:760,margin:"0 auto",padding:"24px 18px 80px"}}>
         <div style={{marginBottom:20}}>
@@ -4476,14 +4491,14 @@ function App() {
           <>
             <TabBar active={tab} onSelect={selectTab} dueCount={dueCount}/>
 
-            {tab==="home"    && <Dashboard settings={learningSettings} onSettingsChange={changeLearningSettings} onStartCrossword={()=>startCrossword()} onStartShort={()=>setTab("short")} words={words} figures={figures} state={state} now={now} onStartDaily={startDaily} onStartReview={()=>startReview("smart")} onStartFragile={()=>startReview("fragile")} onStartDue={()=>startReview("due")} onStartQuiz={()=>startQuiz("quick")} onStartNuance={()=>startQuiz("nuance")} onStartFigures={startFigures}/>} 
+            {tab==="home"    && <Dashboard settings={learningSettings} onSettingsChange={changeLearningSettings} onStartCrossword={()=>startCrossword()} onStartShort={()=>setTab("short")} words={words} figures={figures} state={state} now={now} onStartDaily={startDaily} onStartReview={()=>startReview("smart")} onStartFragile={()=>startReview("fragile")} onStartDue={()=>startReview("due")} onStartQuiz={()=>startQuiz("quick")} onStartNuance={()=>startQuiz("nuance")} onStartFigures={startFigures}/>}
             {tab==="short" && <ShortSession words={words} state={state} setState={setState} onBack={()=>setTab("home")} onPractice={()=>startReview("all")}/>}
-            {tab==="daily"   && <DailyTab   words={words} state={state} setState={setState} onMilestone={setMilestone} onGoReview={()=>startReview("fragile")} onGoQuiz={()=>startQuiz("quick")} onGoNuance={()=>startQuiz("nuance")} onGoHome={()=>setTab("home")}/>} 
-            {tab==="learn"   && <LearnTabNew words={words} state={state} setState={setState} onMilestone={setMilestone} initialMode={learnMode} onStartNuance={()=>startQuiz("nuance")}/>} 
-            {tab==="quiz"    && <QuizTabNew  key={"quiz-"+quizMode} words={words} state={state} setState={setState} onMilestone={setMilestone} mode={quizMode} onModeChange={setQuizMode}/>} 
+            {tab==="daily"   && <DailyTab   words={words} state={state} setState={setState} onMilestone={setMilestone} onGoReview={()=>startReview("fragile")} onGoQuiz={()=>startQuiz("quick")} onGoNuance={()=>startQuiz("nuance")} onGoHome={()=>setTab("home")}/>}
+            {tab==="learn"   && <LearnTabNew words={words} state={state} setState={setState} onMilestone={setMilestone} initialMode={learnMode} onStartNuance={()=>startQuiz("nuance")}/>}
+            {tab==="quiz"    && <QuizTabNew  key={"quiz-"+quizMode} words={words} state={state} setState={setState} onMilestone={setMilestone} mode={quizMode} onModeChange={setQuizMode}/>}
             {tab==="figures" && <FiguresTab figures={figures} state={state} setState={setState} onMilestone={setMilestone} onReloadFigures={()=>loadRemoteFigures(true)} figuresStatus={figuresStatus}/>}
-            {tab==="library" && <LibraryTab key={"lib-"+libraryFilter} words={words} state={state} initialFilter={libraryFilter}/>} 
-            {tab==="stats"   && <StatsTab   words={words} figures={figures} state={state} onOpenImport={()=>setShowImport(true)} onReset={()=>setShowReset(true)} onExport={handleExport} onSync={()=>setShowSync(true)} onReloadRemote={()=>loadRemoteVocabulary(true)} canReloadRemote={!!VOCAB_URL} onReloadFigures={()=>loadRemoteFigures(true)} canReloadFigures={!!FIGURES_URL} onOpenSources={()=>setShowSources(true)} extraSources={extraSources} duplicateCount={duplicateWords.length} sourcesStatus={sourcesStatus} onNavigateLibrary={navigateLibrary}/>} 
+            {tab==="library" && <LibraryTab key={"lib-"+libraryFilter} words={words} state={state} initialFilter={libraryFilter}/>}
+            {tab==="stats"   && <StatsTab   words={words} figures={figures} state={state} onOpenImport={()=>setShowImport(true)} onReset={()=>setShowReset(true)} onExport={handleExport} onSync={()=>setShowSync(true)} onReloadRemote={()=>loadRemoteVocabulary(true)} canReloadRemote={!!VOCAB_URL} onReloadFigures={()=>loadRemoteFigures(true)} canReloadFigures={!!FIGURES_URL} onOpenSources={()=>setShowSources(true)} extraSources={extraSources} duplicateCount={duplicateWords.length} sourcesStatus={sourcesStatus} onNavigateLibrary={navigateLibrary}/>}
           </>
         )}
       </div>

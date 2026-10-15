@@ -1,6 +1,6 @@
 # Routine quotidienne : parcours et règles de référence
 
-Date : 15 octobre 2026. Statut : proposition consolidée, à relire avant le plan de développement. Ce document décrit le comportement cible ; il ne décrit pas une fonctionnalité déjà développée.
+Date : 15 octobre 2026. Statut : approuvé par l’utilisateur le 15 octobre 2026. Ce document décrit le comportement cible ; il ne décrit pas une fonctionnalité déjà développée.
 
 ## Objectif et décisions exprimées
 

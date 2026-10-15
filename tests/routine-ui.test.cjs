@@ -4,6 +4,7 @@ function setup(format='supported'){const a=app('2026-10-15T09:00:00Z');a.run(`va
 test('a supported exercise writes the base word and a hint never becomes independent recall',()=>{
  const a=setup();const expr='RoutineExercise({question:q,draft,onDraft:n=>draft={...draft,...n},onAnswer:r=>result=r,words:[w]})';
  let t=a.render(expr);assert.ok(find(t,n=>n.type==='input'));assert.ok(find(t,n=>n.props?.['aria-label']==='Lettres du mot'));
+ assert.equal(find(t,n=>n.props?.['data-clue']==='meaning').props.children.join(''),'Manifester une joie intense');
  find(t,n=>n.type==='input').props.onChange({target:{value:'exulter'}});t=a.render(expr);find(t,n=>n.props?.label==='Valider').props.onClick();
  assert.equal(a.run('result.ok'),true);assert.equal(a.run('result.assisted'),true);
 });

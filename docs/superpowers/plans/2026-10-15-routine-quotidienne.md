@@ -1,6 +1,6 @@
 # Routine quotidienne Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Livrer le parcours validé avec apprentissage progressif, trois erreurs globales et reprise fiable.
 
@@ -32,11 +32,11 @@
 
 **Interfaces:** `AtelierRoutine.select(words, progress, {day, now, zone, newPerDay})`; `recordLearning(progress,event,{day,now,zone})` ; les fiches normalisées ont `id, word, compact, definition, examples` et le profil reste indexé par identifiant.
 
-- [ ] Écrire puis voir échouer les tests : 12 mots dus => 8 révisions/0 nouveau ; 8 => 1 nouveau ; mot actif futur exclu ; contenu sans sens exclu ; rotation à égalité.
-- [ ] Implémenter la sélection et les utilitaires calendaires dans le fuseau du profil.
-- [ ] Écrire puis voir échouer : J0/J1/J3/J7/J14/J30, aide/erreur, répétition le même jour, retard, vieux profil et délai depuis la dernière exposition.
-- [ ] Implémenter `recordLearning` avec état `routineLearning` séparé des compteurs historiques, échéances explicites et statuts learned/retained.
-- [ ] Exécuter le fichier ciblé puis toute la suite ; commit du lot.
+- [x] Écrire puis voir échouer les tests : 12 mots dus => 8 révisions/0 nouveau ; 8 => 1 nouveau ; mot actif futur exclu ; contenu sans sens exclu ; rotation à égalité.
+- [x] Implémenter la sélection et les utilitaires calendaires dans le fuseau du profil.
+- [x] Écrire puis voir échouer : J0/J1/J3/J7/J14/J30, aide/erreur, répétition le même jour, retard, vieux profil et délai depuis la dernière exposition.
+- [x] Implémenter `recordLearning` avec état `routineLearning` séparé des compteurs historiques, échéances explicites et statuts learned/retained.
+- [x] Exécuter le fichier ciblé puis toute la suite ; commit du lot.
 
 ## Lot 2 — Séance persistante et notation
 
@@ -44,11 +44,11 @@
 
 **Interfaces:** `createSession(preparedWords,selection,{day,zone,now})`, `answer(session,questionId,result)`, `advance(session)`, `tick(session,elapsedMs)` ; `loadOrCreateDailyRoutine(words,state)` et `commitDailyRoutine(session,questionId,result,words)` retournent la séance et le profil effectivement sauvegardés.
 
-- [ ] Écrire puis voir échouer : ordre découverte avant question, choix figés, au plus 24 rencontres, une seule reprise par mot et aucun filler futur.
-- [ ] Implémenter les descripteurs de questions et les transitions pures ; trois erreurs verrouillent la session, la correction reste visible jusqu'au bouton Continuer.
-- [ ] Écrire puis voir échouer : double réponse, reload pendant correction, fermeture à deux erreurs, jour suivant, contenu périmé, refus d'écriture, onglets concurrents.
-- [ ] Sauvegarder séance et progression ensemble dans `atelier_vocab_profile` ; conserver la dernière session et un historique borné, les champs exportés/importés et les autres champs du profil. Ne jamais appeler une notation persistante avant l'écriture de la transaction.
-- [ ] Exécuter les tests ciblés et toute la suite ; commit du lot.
+- [x] Écrire puis voir échouer : ordre découverte avant question, choix figés, au plus 24 rencontres, une seule reprise par mot et aucun filler futur.
+- [x] Implémenter les descripteurs de questions et les transitions pures ; trois erreurs verrouillent la session, la correction reste visible jusqu'au bouton Continuer.
+- [x] Écrire puis voir échouer : double réponse, reload pendant correction, fermeture à deux erreurs, jour suivant, contenu périmé, refus d'écriture, onglets concurrents.
+- [x] Sauvegarder séance et progression ensemble dans `atelier_vocab_profile` ; conserver la dernière session et un historique borné, les champs exportés/importés et les autres champs du profil. Ne jamais appeler une notation persistante avant l'écriture de la transaction.
+- [x] Exécuter les tests ciblés et toute la suite ; commit du lot.
 
 ## Lot 3 — Exercices et bilan
 
@@ -56,20 +56,20 @@
 
 **Interfaces:** `DailyTab({words,state,setState,onMilestone,onGoReview,onGoQuiz,onGoNuance})` conserve son point d'entrée. La question fournie porte un snapshot du mot, un format, un indice, un ordre de choix et un numéro d'exemple ; les résultats portent `ok,neutral,assisted,kind`.
 
-- [ ] Écrire puis voir échouer : nouveauté enseignée avant saisie ; compréhension par définition ; contexte avec sens ; remplacement accompagné sans choix fiables ; saisie de la forme de base ; indice persistant.
-- [ ] Implémenter découverte sans doublon de définition, QCM explicites, reconstitution et rappel autonome, bouton Je ne sais pas et signalement neutre ; correction affichée immédiatement et sauvegardée, passage explicite à la suite.
-- [ ] Écrire puis voir échouer : troisième erreur => bilan après correction, pas de bonus complet ; Boss en fin de file sans question supplémentaire ; bilan différenciant aide/autonomie et prochaine échéance ; conservation de saisie à la reprise.
-- [ ] Implémenter les vies, le dernier rappel, le bilan, l'invitation à la pause après dix minutes actives et le suivi de visibilité.
-- [ ] Remplacer uniquement les anciens tests qui exigent un comportement explicitement remplacé par la spécification ; conserver les contrôles de non-régression sur les modes libres.
-- [ ] Exécuter toute la suite ; commit du lot.
+- [x] Écrire puis voir échouer : nouveauté enseignée avant saisie ; compréhension par définition ; contexte avec sens ; remplacement accompagné sans choix fiables ; saisie de la forme de base ; indice persistant.
+- [x] Implémenter découverte sans doublon de définition, QCM explicites, reconstitution et rappel autonome, bouton Je ne sais pas et signalement neutre ; correction affichée immédiatement et sauvegardée, passage explicite à la suite.
+- [x] Écrire puis voir échouer : troisième erreur => bilan après correction, pas de bonus complet ; Boss en fin de file sans question supplémentaire ; bilan différenciant aide/autonomie et prochaine échéance ; conservation de saisie à la reprise.
+- [x] Implémenter les vies, le dernier rappel, le bilan, l'invitation à la pause après dix minutes actives et le suivi de visibilité.
+- [x] Remplacer uniquement les anciens tests qui exigent un comportement explicitement remplacé par la spécification ; conserver les contrôles de non-régression sur les modes libres.
+- [x] Exécuter toute la suite ; commit du lot.
 
 ## Lot 4 — Intégration, contrôle et publication
 
 **Files:** `index.html`, `sw.js`, `crossword-worker.js`, `tests/sw.test.cjs`, tests de migration/compléments ; document de livraison.
 
-- [ ] Tester puis connecter le tableau de bord au nouveau planning et à l'état sauvegardé ; statut appris affiché sans effacer les statuts historiques.
-- [ ] Tester puis observer les présentations et rappels des autres modes dans les nouvelles preuves de rétention, sans changer leurs formats ou leurs règles SM-2 historiques.
-- [ ] Mettre les nouveaux scripts dans l'ordre de chargement et dans le cache v16 ; test offline et concordance worker/modules.
+- [x] Tester puis connecter le tableau de bord au nouveau planning et à l'état sauvegardé ; statut appris affiché sans effacer les statuts historiques.
+- [x] Tester puis observer les présentations et rappels des autres modes dans les nouvelles preuves de rétention, sans changer leurs formats ou leurs règles SM-2 historiques.
+- [x] Mettre les nouveaux scripts dans l'ordre de chargement et dans le cache v16 ; test offline et concordance worker/modules.
 - [ ] Tests complets, compilation de tous les JSX et audit du corpus ; navigateur sur 320 px, 393 × 852 et PC ; vies, correction, clavier, reprise, données réelles et changement d'onglet.
 - [ ] Revue indépendante de l'ensemble ; reproduire chaque défaut important avec un test avant correction.
 - [ ] Intégrer et publier selon l'autorisation de poursuivre les lots ; comparer les fichiers réellement publics au commit, vérifier le workflow Pages et l'interface publique. Documenter la limite du clavier Safari physique si aucun appareil n'est accessible.

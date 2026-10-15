@@ -21,7 +21,7 @@ function RoutineExample({word,index=0}) {
   </p>;
 }
 function routineDefinition(word) {
-  return [word.compact,word.definition].find(t=>t&&!textContainsAnswer(t,word))||word.definition||word.compact;
+  return [word.definition,word.compact].find(t=>t&&!textContainsAnswer(t,word))||word.definition||word.compact;
 }
 function RoutineExercise({question:q,draft={},onDraft,onAnswer,words}) {
   const word=q.word,definition=routineDefinition(word),source=word.routineContext||contextAnswer(word,q.exampleIndex);
@@ -85,6 +85,7 @@ function RoutineBilan({session,state,onGoQuiz,onGoReview}) {
     <Card><h2 style={{fontSize:25,marginBottom:12}}>{session.status==='stopped-errors'?'Bilan · trois erreurs atteintes':session.status==='stopped-time'?'Bilan de ta séance':session.status==='empty'?'Tes révisions sont à jour':'Routine terminée'}</h2>
       <p style={{fontSize:17,lineHeight:1.6}}>{session.legacyComplete?'Ta routine de cette journée a déjà été terminée.':`${discovered.size} mot${discovered.size>1?'s':''} découvert${discovered.size>1?'s':''} · ${independent} rappel${independent>1?'s':''} sans aide · ${assisted} réponse${assisted>1?'s':''} accompagnée${assisted>1?'s':''}.`}</p>
       <p style={{marginTop:10,color:C.sub}}>{session.errors}/3 erreurs · +{xp} XP</p>
+      {session.notice&&<p role="status" style={{lineHeight:1.6,marginTop:10}}>{session.notice}</p>}
       {session.status==='stopped-errors'&&<p style={{lineHeight:1.6,marginTop:10}}>La routine évaluée s’arrête ici pour aujourd’hui. Les réponses déjà travaillées sont sauvegardées.</p>}
     </Card>
     {words.length>0&&<Card><h3 style={{marginBottom:12}}>Les mots travaillés</h3>{words.map(w=>{
@@ -143,7 +144,7 @@ function DailyTab({words,state,setState,onMilestone,onGoReview,onGoQuiz,onGoHome
     <Card style={{padding:16}}>
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,marginBottom:12}}>
         <strong style={{fontSize:16}}>{q?.boss?'Boss · Dernier rappel':names[q?.format]||'Routine'}</strong>
-        <span aria-label={`${3-s.errors} vies restantes sur 3`} style={{whiteSpace:'nowrap',fontSize:19,color:C.red}}>{'♥'.repeat(Math.max(0,3-s.errors))}<span style={{color:C.ter}}>{'♡'.repeat(s.errors)}</span></span>
+        <span aria-label={`${3-s.errors} vie${3-s.errors>1?'s':''} restante${3-s.errors>1?'s':''} sur 3`} style={{whiteSpace:'nowrap',fontSize:19,color:C.red}}>{'♥'.repeat(Math.max(0,3-s.errors))}<span style={{color:C.ter}}>{'♡'.repeat(s.errors)}</span></span>
       </div>
       <ProgressMeter value={s.index+(s.feedback?1:0)} max={s.questions.length} label="Progression de la routine"/>
       <p style={{fontSize:13,color:C.sub,marginTop:8}}>{Math.min(s.index+1,s.questions.length)}/{s.questions.length} rencontres · {s.errors}/3 erreurs</p>

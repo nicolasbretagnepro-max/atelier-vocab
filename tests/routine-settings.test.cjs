@@ -1,10 +1,10 @@
 const {test}=require('node:test');const assert=require('node:assert/strict');const app=require('./app-helper.cjs');
 test('learning settings default to two and survive profile save with valid limits',()=>{
  const a=app();assert.equal(a.run('loadProfile().learningSettings?.newPerDay'),2);
- a.run('updateProfilePatch({learningSettings:{newPerDay:3}})');assert.equal(a.run('loadProfile().learningSettings.newPerDay'),3);
- assert.equal(a.run('buildDailySession({progress:{}},buildWords(SEED_WORDS)).discover.length'),3);
+ a.run('updateProfilePatch({learningSettings:{newPerDay:3}})');assert.equal(a.run('loadProfile().learningSettings.newPerDay'),2);
+ assert.equal(a.run('buildDailySession({progress:{}},buildWords(SEED_WORDS)).discover.length'),2);
  a.run('updateProfilePatch({learningSettings:{newPerDay:-50}})');assert.equal(a.run('loadProfile().learningSettings.newPerDay'),1);
- a.run('updateProfilePatch({learningSettings:{newPerDay:500}})');assert.equal(a.run('loadProfile().learningSettings.newPerDay'),3);
+ a.run('updateProfilePatch({learningSettings:{newPerDay:500}})');assert.equal(a.run('loadProfile().learningSettings.newPerDay'),2);
 });
 test('the summary distinguishes independent recall from assisted discovery and lists tomorrow active words',()=>{
  const a=app();a.run(`var w=buildWords(SEED_WORDS)[0];var s={progress:{[w.id]:{...EMPTY_PROGRESS,seen:3,learning:{phase:'active'}}}};
