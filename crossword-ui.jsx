@@ -10,7 +10,6 @@ function CrosswordGame({puzzle,open=true,onEvaluate,onClose,onNewGame}) {
   const [viewport,setViewport]=React.useState(()=>({width:window.innerWidth,height:window.visualViewport?.height||window.innerHeight,top:window.visualViewport?.offsetTop||0}));
   const inputs=React.useRef({});
   const focused=React.useRef(null);
-  const composing=React.useRef(false);
   const callback=React.useRef(onEvaluate);callback.current=onEvaluate;
   const closeRef=React.useRef(null);
   const panelRef=React.useRef(null);
@@ -87,8 +86,8 @@ function CrosswordGame({puzzle,open=true,onEvaluate,onClose,onNewGame}) {
             aria-label={`Ligne ${r+1}, colonne ${c+1}`} aria-describedby="cw-clue" inputMode="text" autoCapitalize="characters" autoCorrect="off" autoComplete="off" spellCheck={false}
             onPointerDown={e=>{e.preventDefault();pick(k,cell.ids);}}
             onFocus={e=>{focused.current=k;if(!cell.ids.includes(activeRef.current))activate(cell.ids[0]);e.currentTarget.select();}}
-            onChange={e=>{if(!composing.current&&!e.nativeEvent.isComposing)type(k,e.target.value);}}
-            onCompositionStart={()=>{composing.current=true;}} onCompositionEnd={e=>{composing.current=false;type(k,e.currentTarget.value);}}
+            // Android keyboards compose every letter: waiting for the end of a composition would drop it.
+            onChange={e=>type(k,e.target.value)}
             onPaste={e=>{e.preventDefault();type(k,e.clipboardData.getData("text"),true);}}
             onKeyDown={e=>{
               if(e.key==="Backspace"){e.preventDefault();const result=cw.erase(gameRef.current,puzzle,activeRef.current,k);commit(result.game);setMessage("");if(result.focus)focus(result.focus);}

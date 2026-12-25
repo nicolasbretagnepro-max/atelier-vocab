@@ -12,3 +12,4 @@ node_modules/
 www/
 *.keystore
 *.jks
+captures/

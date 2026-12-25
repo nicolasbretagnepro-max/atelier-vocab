@@ -66,3 +66,43 @@ jobs:
           name: vocab
           path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: ignore
+
+  # Installe l'APK d'essai dans un vrai Android : grille, clavier, rappel, hors ligne.
+  appareil:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: vocab-essai
+          path: apk
+      - name: Activer l'accélération matérielle
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: |
+            adb root
+            adb wait-for-device
+            adb install -r apk/app-debug.apk
+            node tests/device/smoke.cjs
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: captures-echec
+          path: captures
+          if-no-files-found: ignore
