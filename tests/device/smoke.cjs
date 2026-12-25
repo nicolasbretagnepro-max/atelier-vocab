@@ -7,7 +7,10 @@ const say=(ok,text)=>console.log(`::${ok?'notice':'error'} title=${ok?'Vérifié
 const until=async(what,fn,ms=30000)=>{const end=Date.now()+ms;let last;while(Date.now()<end){try{last=await fn();if(last)return last;}catch(e){last=e.message;}await sleep(700);}throw new Error(`${what} (dernier état : ${last})`);};
 let device;
 async function open(){
- adb('shell','am','force-stop',PKG);adb('shell','am','start','-W','-n',`${PKG}/app.ateliervocab.MainActivity`);
+ adb('shell','am','force-stop',PKG);
+ // Playwright garde l'ancienne page quelques instants : s'y reconnecter ferait échouer la suite.
+ await until('L’ancienne page reste connectée',()=>!device.webViews().some(v=>v.pkg()===PKG));
+ adb('shell','am','start','-W','-n',`${PKG}/app.ateliervocab.MainActivity`);
  const page=await (await device.webView({pkg:PKG},{timeout:60000})).page();
  await page.waitForSelector('[role=tab]',{timeout:60000});return page;
 }
