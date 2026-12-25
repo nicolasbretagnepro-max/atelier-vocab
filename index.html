@@ -2293,8 +2293,34 @@ function Dashboard({words,figures,state,settings=loadProfile().learningSettings,
         <ActivityHeatmap days={21}/>
         <p style={{fontSize:12,color:C.ter,lineHeight:1.45,margin:"10px 0 0"}}>Chaque carré représente un jour. Plus il est marqué, plus tu as travaillé ce jour-là.</p>
       </Card>
+      <ReminderCard/>
     </div>
   );
+}
+
+// Visible uniquement dans l'application Android, qui fournit window.AtelierNative.
+function ReminderCard() {
+  const native = window.AtelierNative;
+  const [reminder,setReminder] = useState(()=>native?.reminder());
+  const [failed,setFailed] = useState(false);
+  if (!native) return null;
+  const apply = next => {
+    setFailed(false); setReminder(r=>({...r,...next,denied:false}));
+    native.setReminder({...reminder,...next}).then(setReminder,()=>{setFailed(true);setReminder(native.reminder());});
+  };
+  return <Card>
+    <h3 style={{fontSize:16,fontWeight:800,color:C.text,margin:"0 0 10px"}}>Rappel quotidien</h3>
+    <label style={{display:"flex",alignItems:"center",gap:12,minHeight:44,fontSize:16}}>
+      <input type="checkbox" checked={reminder.enabled} onChange={e=>apply({enabled:e.target.checked})} style={{width:22,height:22}}/>
+      Me rappeler ma routine
+    </label>
+    {reminder.enabled&&<label style={{display:"flex",alignItems:"center",gap:12,minHeight:44,fontSize:16}}>Heure
+      <input type="time" value={reminder.time} onChange={e=>{if(e.target.value)apply({time:e.target.value});}} style={{fontSize:16,padding:10,borderRadius:10,border:`1px solid ${C.border}`,background:C.solid,color:C.text}}/>
+    </label>}
+    <p role="status" style={{fontSize:14,color:C.sub,lineHeight:1.5,margin:"8px 0 0"}}>
+      {failed?"Le réglage n'a pas pu être enregistré. Réessaie.":reminder.denied?"Android bloque les notifications. Autorise-les dans Paramètres › Applications › Vocab, puis réactive le rappel.":"Aucun rappel les jours où la routine est déjà faite."}
+    </p>
+  </Card>;
 }
 
 // ─── DAILY TAB ────────────────────────────────────────────────────────────────
@@ -4417,16 +4443,36 @@ function App() {
         milestones: loadSeenMilestones()
       }
     };
-    const blob = new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
+    const fileName = `atelier_vocab_profil_${localDateKey()}.json`, text = JSON.stringify(data,null,2);
+    if (window.AtelierNative) {
+      window.AtelierNative.exportProfile(fileName,text).catch(()=>window.alert("L'export n'a pas abouti. Ton profil reste enregistré sur ce téléphone."));
+      return;
+    }
+    const blob = new Blob([text],{type:"application/json"});
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `atelier_vocab_profil_${localDateKey()}.json`;
+    a.download = fileName;
     a.click();
     URL.revokeObjectURL(url);
   };
 
   const startDaily = () => setTab("daily");
+  // Application Android : rappels recalculés à chaque progrès, ouverture depuis un rappel, bouton retour.
+  useEffect(()=>{
+    if(!window.AtelierNative||!hasStoredWords)return;
+    window.AtelierNative.sync({words:words.map(w=>({id:w.id,word:w.word})),progress:state.progress,doneDay:loadDailyDone()?localDateKey():null});
+  },[words,state,tab,hasStoredWords]);
+  useEffect(()=>{window.AtelierNative?.onOpenRoutine(()=>{closeCrossword();setTab("daily");});},[]);
+  useEffect(()=>{
+    window.AtelierBack=()=>{
+      if(crosswordOpen){closeCrossword();return true;}
+      const modal=[[showImport,setShowImport],[showSources,setShowSources],[showReset,setShowReset],[showSync,setShowSync]].find(([open])=>open);
+      if(modal){modal[1](false);return true;}
+      if(tab!=="home"){setTab("home");return true;}
+      return false;
+    };
+  });
   const startReview = (mode="smart") => { const m={"smart":null,"fragile":"quiz-errors","due":"quiz-due"}; setLearnMode(m[mode]!==undefined?m[mode]:null); setTab("learn"); };
   const startQuiz = (mode="quick") => { setQuizMode(mode); setTab("quiz"); };
   const startFigures = () => setTab("figures");
