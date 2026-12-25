@@ -1,0 +1,27 @@
+{
+  "name": "atelier-vocab",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Atelier Vocabulaire : version web et application Android",
+  "scripts": {
+    "test": "node tools/prepare-tests.cjs && node tests/run.cjs && node tests/run-android.cjs",
+    "build": "node tools/build-app.cjs",
+    "android:sync": "npm run build && cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.2.1",
+    "@capacitor/app": "9.0.3",
+    "@capacitor/core": "9.2.1",
+    "@capacitor/filesystem": "9.0.0",
+    "@capacitor/local-notifications": "9.0.1",
+    "@capacitor/share": "9.0.3"
+  },
+  "devDependencies": {
+    "@babel/standalone": "7.23.5",
+    "@capacitor/cli": "9.2.1",
+    "esbuild": "0.28.2",
+    "playwright-core": "1.66.1",
+    "react": "18.2.0",
+    "react-dom": "18.2.0"
+  }
+}

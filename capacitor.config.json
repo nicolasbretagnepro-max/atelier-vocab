@@ -1,0 +1,12 @@
+{
+  "appId": "app.ateliervocab",
+  "appName": "Vocab",
+  "webDir": "www",
+  "backgroundColor": "#F2F2F7",
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_atelier",
+      "iconColor": "#1B1464"
+    }
+  }
+}

@@ -8,3 +8,8 @@ tests/implement-*.py
 crossword-fixture.html
 tests/crossword-mobile.png
 tests/crossword-short.png
+node_modules/
+www/
+*.keystore
+*.jks
+captures/
