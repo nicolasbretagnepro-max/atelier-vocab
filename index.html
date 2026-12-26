@@ -1686,7 +1686,7 @@ function gradeRoutineProfile(profile,question,result,options) {
   }
   const recorded=AtelierRoutine.recordLearning(p,result,options);
   const l=recorded.routineLearning;
-  recorded.learning={...recorded.learning,phase:l.learned?'consolidated':'active',startedDay:l.startedDay,lastSeenDay:options.day,meaningDays:l.meaningDays,independentDays:l.independentDays};
+  recorded.learning={...recorded.learning,phase:l.learned||l.legacy&&l.stage>=2?'consolidated':'active',startedDay:l.startedDay,lastSeenDay:options.day,meaningDays:l.meaningDays,independentDays:l.independentDays};
   recorded.relearning=!!l.relearning;recorded.lapsed=false;recorded.needsRebuild=false;
   recorded.intervalDays=Math.max(1,AtelierRoutine.daysBetween(options.day,l.dueDay));recorded.lastScheduledDay=options.day;
   profile.progress={...profile.progress,[id]:recorded};
