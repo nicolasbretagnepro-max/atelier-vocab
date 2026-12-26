@@ -30,3 +30,21 @@ test('progress saved by another tab replaces the state held by this one',()=>{
  a.listeners.filter(l=>l.type==='storage').forEach(l=>l.fn({key:'atelier_vocab_profile'}));
  assert.equal(find(page.render(),n=>n.type?.name==='Dashboard').props.state.meta.xp,10);
 });
+test('an unreadable profile is copied aside before anything can overwrite it',()=>{
+ for(const damaged of ['{"progress":{"abscons":{"seen":4','null','[1]']){
+  const a=app();a.storage.set('atelier_vocab_profile',damaged);
+  assert.equal(a.run('Object.keys(loadProgress().progress).length'),0);a.run('saveProgress(loadProgress())');
+  assert.equal(a.storage.get('atelier_vocab_profile_backup'),damaged);
+  assert.equal(a.run('loadProfile().type'),'atelier-vocab-profile');
+ }
+});
+test('a second unreadable profile keeps the first copy, and a healthy one creates none',()=>{
+ const a=app();a.run('saveProgress(loadProgress())');assert.ok(![...a.storage.keys()].some(k=>k.includes('backup')));
+ for(const damaged of ['{premier','{second','{second']){a.storage.set('atelier_vocab_profile',damaged);a.run('loadProfile();loadProfile();saveProgress(loadProgress())');}
+ assert.deepEqual([...a.storage].filter(([k])=>k.includes('backup')).map(([,v])=>v),['{premier','{second']);
+});
+test('an unreadable profile is still copied when the storage has no room for a second one',()=>{
+ const a=app();a.storage.set('atelier_vocab_profile','{abîmé');
+ a.run("var write=localStorage.setItem;localStorage.setItem=(k,v)=>{if(localStorage.getItem('atelier_vocab_profile'))throw Error('quota');write(k,v);};loadProfile();localStorage.setItem=write;");
+ assert.equal(a.storage.get('atelier_vocab_profile_backup'),'{abîmé');
+});

@@ -811,6 +811,7 @@ function answerMatches(input, word) {
 // Les clés sans suffixe de version sont volontaires : elles permettent de publier
 // de nouvelles versions de l'app sans rendre invisible la progression existante.
 const STORE_PROFILE   = "atelier_vocab_profile";
+const STORE_PROFILE_BACKUP = "atelier_vocab_profile_backup";
 const STORE_PROGRESS  = "atelier_vocab_progress";
 const STORE_WORDS     = "atelier_vocab_words";
 const STORE_FIGURES   = "atelier_vocab_figures";
@@ -934,9 +935,25 @@ function defaultProfile() {
   };
 }
 
+// Met de côté un profil illisible au lieu de le laisser écraser par un profil vide.
+function setAsideProfile(raw) {
+  let key = STORE_PROFILE_BACKUP;
+  for (let n = 2; localStorage.getItem(key) && localStorage.getItem(key) !== raw; n++) key = `${STORE_PROFILE_BACKUP}_${n}`;
+  try { localStorage.setItem(key, raw); localStorage.removeItem(STORE_PROFILE); }
+  catch {
+    // Pas la place pour deux exemplaires : déplacer, et remettre en place si cela échoue aussi.
+    localStorage.removeItem(STORE_PROFILE);
+    try { localStorage.setItem(key, raw); } catch { localStorage.setItem(STORE_PROFILE, raw); }
+  }
+  console.warn("Profil illisible, copie conservée dans", key);
+}
+
 function loadProfile() {
-  const stored = safeParseJSON(localStorage.getItem(STORE_PROFILE));
-  if (stored && typeof stored === "object") {
+  const raw = localStorage.getItem(STORE_PROFILE);
+  const stored = safeParseJSON(raw);
+  const readable = stored && typeof stored === "object" && !Array.isArray(stored);
+  if (raw && !readable) setAsideProfile(raw);
+  if (readable) {
     return {
       ...defaultProfile(),
       ...stored,
@@ -983,8 +1000,8 @@ function findFirstStoredJSON(keys, validator = null) {
 }
 
 function loadProgress() {
-  const hasStoredProfile = !!localStorage.getItem(STORE_PROFILE);
   const profile = loadProfile();
+  const hasStoredProfile = !!localStorage.getItem(STORE_PROFILE);
   if (hasStoredProfile) {
     return normalizeLoadedProgress(profile);
   }
