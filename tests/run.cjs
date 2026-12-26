@@ -1,3 +1,4 @@
+require('./data-safety.test.cjs');
 require('./routine-integration.test.cjs');
 require('./routine-ui.test.cjs');
 require('./routine-engine.test.cjs');
@@ -16,6 +17,7 @@ require('./short-session.test.cjs');
 require('./qcm-review-data.test.cjs');
 require('./component.test.cjs');
 require('./sw.test.cjs');
+require('./build.test.cjs');
 require('./crossword.test.cjs');
 require('./crossword-integration.test.cjs');
 require('./compile.cjs');

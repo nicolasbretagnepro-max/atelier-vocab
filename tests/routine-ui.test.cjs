@@ -50,3 +50,35 @@ test('daily UI shows the third correction before its stopped bilan and awards no
  }
  const bilan=find(a.render(expr),n=>n.type?.name==='RoutineBilan');assert.ok(bilan);assert.equal(bilan.props.session.status,'stopped-errors');assert.equal(bilan.props.session.bonusAwarded,false);
 });
+
+test('typing stays local, saves the draft once after a pause and grades the latest text',()=>{
+ const a=setup('recall');a.run('var saves=[];');
+ const expr='RoutineExercise({question:q,draft,onDraft:n=>saves.push(n.input),onAnswer:r=>result=r,words:[w]})';
+ const input=()=>find(a.render(expr),n=>n.type==='input');
+ for(const value of ['ex','exul','exulter'])input().props.onChange({target:{value}});
+ assert.equal(input().props.value,'exulter');assert.equal(a.run('saves.length'),0);
+ a.timers.splice(0).forEach(fn=>fn());assert.equal(a.run('saves.join()'),'exulter');
+ input().props.onKeyDown({key:'Enter'});assert.equal(a.run('result.ok'),true);assert.equal(a.run('result.input'),'exulter');
+});
+test('a pending draft is saved when the app goes to the background and when the exercise closes',()=>{
+ for(const leave of ['hide','unmount']){
+  const a=setup('recall');a.run('var saves=[];');
+  const expr='RoutineExercise({question:q,draft,onDraft:(n,now)=>saves.push(n.input+now),onAnswer:()=>{},words:[w]})';
+  const t=a.render(expr);const cleanups=a.effects.splice(0).map(fn=>fn());
+  find(t,n=>n.type==='input').props.onChange({target:{value:'exul'}});
+  if(leave==='hide'){a.run('document.hidden=true');a.listeners.filter(l=>l.type==='visibilitychange').forEach(l=>l.fn());}
+  else cleanups.forEach(fn=>fn?.());
+  assert.equal(a.run('saves.join()'),'exultrue',leave);
+ }
+});
+test('a saved draft fills the field again after a reload',()=>{
+ const a=setup('recall');a.run("draft={input:'exul'};");
+ assert.equal(find(a.render('RoutineExercise({question:q,draft,onDraft:()=>{},onAnswer:()=>{},words:[w]})'),n=>n.type==='input').props.value,'exul');
+});
+test('a draft saved while leaving does not wait for the cross-tab lock',()=>{
+ const a=app('2026-10-15T09:00:00Z');
+ a.run("var ws=buildWords(SEED_WORDS).slice(0,1);var s={progress:{[ws[0].id]:{...EMPTY_PROGRESS,seen:4,next:'2026-10-01',routineLearning:{stage:3,dueDay:'2026-10-15',meaningDays:{'2026-10-01':1,'2026-10-02':1}}}},meta:{}};saveProgress(s);navigator.locks={request:()=>new Promise(()=>{})};");
+ const exercise=find(a.render('DailyTab({words:ws,state:s,setState:n=>s=n})'),n=>n.type?.name==='RoutineExercise');
+ assert.equal(exercise.props.question.format,'recall');exercise.props.onDraft({input:'ab'},true);
+ assert.equal(a.run('loadProfile().routineSession.draft.input'),'ab');
+});

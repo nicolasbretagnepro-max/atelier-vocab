@@ -2,8 +2,7 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const html = fs.readFileSync('index.html', 'utf8');
-const source = html.split('<script type="text/babel">')[1].split('const MILESTONES =')[0];
+const source = fs.readFileSync('app.jsx', 'utf8').split('const MILESTONES =')[0];
 function app() {
   let clock = Date.parse('2026-10-05T10:00:00Z');
   const storage = new Map();

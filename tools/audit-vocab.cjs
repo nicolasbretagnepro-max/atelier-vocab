@@ -1,5 +1,5 @@
 const fs=require('node:fs');const vm=require('node:vm');const path=require('node:path');
-const source=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8').split('<script type="text/babel">')[1].split('const MILESTONES =')[0];
+const source=fs.readFileSync(path.join(__dirname,'../app.jsx'),'utf8').split('const MILESTONES =')[0];
 const stableMath=Object.create(Math);stableMath.random=()=>0.5;
 const ctx=vm.createContext({React:{},Date,Math:stableMath,console,localStorage:{getItem:()=>null,setItem:()=>{}}});
 vm.runInContext(source,ctx);

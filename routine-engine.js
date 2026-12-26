@@ -11,15 +11,19 @@
   function midnight(day,zone){const target=Date.parse(day+'T00:00:00Z');let time=target;for(let i=0;i<3;i++){const p=parts(time,zone);const represented=Date.parse(`${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:${p.second}Z`);time+=target-represented;}return new Date(time).toISOString();}
   const validDay=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+'T12:00:00Z'))&&new Date(d+'T12:00:00Z').toISOString().slice(0,10)===d;
   const validDays=value=>Object.fromEntries(Object.entries(value||{}).filter(([d,n])=>validDay(d)&&n).map(([d])=>[d,1]));
+  // Un mot hérité déjà espacé reprend au palier couvert par son ancien intervalle.
+  const inheritedStage=p=>p.routineLearning||p.learning?.phase!=='consolidated'?0:Math.max(0,INTERVALS.findLastIndex(n=>n<=(Number(p.intervalDays)||0)));
   function learning(p={},day){const old=p.routineLearning||{};return {...old,version:1,legacy:old.legacy??!!p.seen,
     startedDay:old.startedDay||p.learning?.startedDay||p.firstCorrectDay||day,
-    stage:Math.max(0,Math.min(8,Number(old.stage)||0)),meaningDays:validDays(old.meaningDays),independentDays:validDays(old.independentDays),
+    // Un réapprentissage repart toujours de zéro : à un palier supérieur, les exercices aidés ne pourraient jamais en sortir.
+    stage:old.relearning?0:Math.max(0,Math.min(8,Number(old.stage??inheritedStage(p))||0)),meaningDays:validDays(old.meaningDays),independentDays:validDays(old.independentDays),
     learned:!!old.learned,retained:!!old.retained,longGap:!!old.longGap,
     lastExposureDay:validDay(old.lastExposureDay)?old.lastExposureDay:null,dueDay:validDay(old.dueDay)?old.dueDay:null};}
   function usable(w){return !!(w&&String(w.word||'').trim()&&String(w.compact||w.definition||'').trim());}
   function level(p={},day){const l=learning(p,day);if(l.relearning)return 1;
     const count=Object.keys(l.meaningDays).filter(d=>d<day).length;
     if(l.legacy&&!p.routineLearning&&p.learning?.phase==='consolidated')return 3;
+    if(l.legacy&&l.stage>=2)return 3;
     return count>=2?3:count>=1?2:1;
   }
   function select(words,progress={},options={}){
@@ -44,7 +48,7 @@
     if(event.neutral)return p;
     l.lastExposureDay=day;
     if(event.kind==='exposure'){
-      if(event.assisted){l.independentDays={};l.longGap=false;l.learned=false;l.retained=false;l.relearning=true;l.dueDay=addDays(day,1);p.next=midnight(l.dueDay,zone);}
+      if(event.assisted){l.independentDays={};l.longGap=false;l.learned=false;l.retained=false;l.relearning=true;l.stage=0;l.dueDay=addDays(day,1);p.next=midnight(l.dueDay,zone);}
       p.routineLearning=l;return p;
     }
     const independent=event.kind==='recall'&&!event.assisted&&event.ok;
@@ -56,8 +60,8 @@
       // A supported reconstruction also checks the previously introduced meaning.
       if(event.ok&&event.kind==='recall'&&event.assisted&&!event.expectedIndependent)l.meaningDays[day]=1;
       if(independent&&l.lastFailureDay!==day){l.independentDays[day]=1;if(daysBetween(priorExposure,day)>=7)l.longGap=true;}
-      const due=!l.dueDay||l.dueDay<=day;
-      if(!l.dueDay){l.dueDay=addDays(day,1);l.lastScheduledDay=day;}
+      const due=l.dueDay?l.dueDay<=day:!(Date.parse(p.next)>now);
+      if(!l.dueDay&&!l.stage){l.dueDay=addDays(day,1);l.lastScheduledDay=day;}
       else if(due&&l.lastScheduledDay!==day&&event.kind!=='discover'){
         if((l.stage===0&&event.ok)||(l.stage>=1&&independent)){
           l.stage=Math.min(8,l.stage+1);l.dueDay=addDays(day,INTERVALS[l.stage]);l.lastScheduledDay=day;l.relearning=false;
