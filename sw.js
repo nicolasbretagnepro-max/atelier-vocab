@@ -2,7 +2,7 @@
 // Le nom du cache et les ?v= sont écrits par « node tools/build.cjs » d'après le contenu des fichiers :
 // toute modification renouvelle le cache, sans numéro à incrémenter.
 
-const CACHE_NAME = "atelier-vocab-v18-1daea9e83e";
+const CACHE_NAME = "atelier-vocab-v18-974397c73a";
 
 const ASSETS = [
   "./",
@@ -11,14 +11,14 @@ const ASSETS = [
   "./icon-192.png",
   "./icon-512.png",
   "./data/qcm-reviewed.json",
-  "./learning-engine.js?v=1daea9e83e",
-  "./routine-engine.js?v=1daea9e83e",
-  "./crossword-engine.js?v=1daea9e83e",
-  "./crossword-worker.js?v=1daea9e83e",
-  "./app.js?v=1daea9e83e",
-  "./crossword.css?v=1daea9e83e",
-  "./vendor/react.production.min.js?v=1daea9e83e",
-  "./vendor/react-dom.production.min.js?v=1daea9e83e"
+  "./learning-engine.js?v=974397c73a",
+  "./routine-engine.js?v=974397c73a",
+  "./crossword-engine.js?v=974397c73a",
+  "./crossword-worker.js?v=974397c73a",
+  "./app.js?v=974397c73a",
+  "./crossword.css?v=974397c73a",
+  "./vendor/react.production.min.js?v=974397c73a",
+  "./vendor/react-dom.production.min.js?v=974397c73a"
 ];
 
 self.addEventListener("install", event => {

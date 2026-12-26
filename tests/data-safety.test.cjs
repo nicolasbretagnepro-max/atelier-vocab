@@ -75,3 +75,26 @@ test('a profile export carries the imported words to another device',()=>{
  const b=app();b.run('window.confirm=()=>true');page=boot(b);find(page.render(),n=>n.type?.name==='SyncModal').props.onImportProgress(JSON.parse(a.run('exported')));
  assert.equal(b.run('loadImportedWords()[0].word'),'Zinzolin');
 });
+test('progress from a version without a profile is migrated, then its copy is removed',()=>{
+ for(const key of ['atelier_vocab_progress_v5','atelier_vocab_progress']){
+  const a=app();a.storage.set(key,JSON.stringify({progress:{abscons:{seen:4,correct:3,mastery:3}},meta:{xp:120,streak:2,lastDay:'2026-10-04'}}));
+  const loaded=JSON.parse(a.run('JSON.stringify(loadProgress())'));assert.equal(loaded.progress.abscons.correct,3);assert.equal(loaded.meta.xp,120);
+  assert.equal(a.run('loadProfile().progress.abscons.seen'),4);assert.equal(a.run('loadProfile().meta.xp'),120);
+  assert.equal(a.storage.has('atelier_vocab_progress'),false);
+  a.run("gradeWord(loadProgress(),'abscons','good','recog')");assert.equal(a.storage.has('atelier_vocab_progress'),false);
+ }
+});
+test('the old copy is kept while the profile cannot be written',()=>{
+ const a=app();a.storage.set('atelier_vocab_progress',JSON.stringify({progress:{abscons:{seen:4}},meta:{xp:120}}));
+ a.run("var write=localStorage.setItem;localStorage.setItem=()=>{throw Error('quota')};var shown=loadProgress();localStorage.setItem=write;");
+ assert.equal(a.run('shown.meta.xp'),120);assert.ok(a.storage.has('atelier_vocab_progress'));
+ assert.equal(a.run('loadProgress().meta.xp'),120);assert.equal(a.run('loadProfile().meta.xp'),120);
+});
+test('answers present only in the old copy join the profile before the copy disappears',()=>{
+ // Stockage plein : l'ancienne version écrivait la copie avant le profil, qui pouvait échouer seul.
+ const a=app();a.run("saveProfile({...defaultProfile(),progress:{abscons:{seen:2,correct:2},acedie:{seen:9,correct:9}},meta:{xp:50,streak:1,lastDay:'2026-10-03'}})");
+ a.storage.set('atelier_vocab_progress',JSON.stringify({progress:{abscons:{seen:3,correct:3},acedie:{seen:8,correct:8},zinzolin:{seen:1}},meta:{xp:60,streak:2,lastDay:'2026-10-04'}}));
+ const {progress,meta}=JSON.parse(a.run('JSON.stringify(loadProgress())'));
+ assert.deepEqual([progress.abscons.seen,progress.acedie.seen,progress.zinzolin.seen,meta.xp],[3,9,1,60]);
+ assert.equal(a.run('loadProfile().progress.abscons.seen'),3);assert.equal(a.storage.has('atelier_vocab_progress'),false);
+});

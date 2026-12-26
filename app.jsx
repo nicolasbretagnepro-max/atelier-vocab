@@ -915,23 +915,28 @@ function findFirstStoredJSON(keys, validator = null) {
 
 function loadProgress() {
   const profile = loadProfile();
-  const hasStoredProfile = !!localStorage.getItem(STORE_PROFILE);
-  if (hasStoredProfile) {
-    return normalizeLoadedProgress(profile);
+  if (!localStorage.getItem(STORE_PROFILE)) {
+    const legacy = findFirstStoredJSON(LEGACY_PROGRESS_KEYS, x => x && typeof x === "object");
+    const normalized = normalizeLoadedProgress(legacy);
+    if (legacy) saveProgress(normalized);
+    return normalized;
   }
-  const legacy = findFirstStoredJSON(LEGACY_PROGRESS_KEYS, x => x && typeof x === "object");
-  const normalized = normalizeLoadedProgress(legacy);
-  if (legacy) {
-    updateProfilePatch({ progress: normalized.progress, meta: normalized.meta });
-    try { localStorage.setItem(STORE_PROGRESS, JSON.stringify(normalized)); } catch {}
-  }
-  return normalized;
+  const current = normalizeLoadedProgress(profile);
+  const stored = safeParseJSON(localStorage.getItem(STORE_PROGRESS));
+  if (!stored || typeof stored !== "object") return current;
+  // Double laissé par les versions précédentes : il peut contenir des réponses que le profil n'a pas pu enregistrer.
+  const copy = normalizeLoadedProgress(stored);
+  for (const [id, entry] of Object.entries(copy.progress)) if (entry.seen > readP(current, id).seen) current.progress[id] = entry;
+  if (copy.meta.xp > current.meta.xp) current.meta = copy.meta;
+  saveProgress(current);
+  return current;
 }
 
 function saveProgress(s) {
   const normalized = normalizeLoadedProgress(s);
-  try { localStorage.setItem(STORE_PROGRESS, JSON.stringify(normalized)); } catch {}
-  return updateProfilePatch({ progress: normalized.progress, meta: normalized.meta });
+  const saved = updateProfilePatch({ progress: normalized.progress, meta: normalized.meta });
+  if (saved) localStorage.removeItem(STORE_PROGRESS);
+  return saved;
 }
 
 function compactItemForStorage(w) {
