@@ -48,3 +48,30 @@ test('an unreadable profile is still copied when the storage has no room for a s
  a.run("var write=localStorage.setItem;localStorage.setItem=(k,v)=>{if(localStorage.getItem('atelier_vocab_profile'))throw Error('quota');write(k,v);};loadProfile();localStorage.setItem=write;");
  assert.equal(a.storage.get('atelier_vocab_profile_backup'),'{abîmé');
 });
+test('imported words are added to the main list and survive a restart',async()=>{
+ const a=app('2026-10-15T09:00:00Z');a.run(`saveCustomWords(${JSON.stringify(vocabulary)})`);
+ const modal='ImportModal({open:true,onClose:()=>{},currentCount:3,onImport:()=>{}})';
+ const importWords=list=>{
+  a.slots.length=0;find(a.render(modal),n=>n.type==='textarea').props.onChange({target:{value:JSON.stringify(list)}});
+  find(a.render(modal),n=>n.props?.label==='Importer').props.onClick();
+ };
+ importWords([{word:'Zinzolin',nature:'nom',definition:'Violet rougeâtre'},{word:'abscons',nature:'nom',definition:'Doublon'}]);
+ importWords([{word:'Sybarite',nature:'nom',definition:'Personne raffinée'}]);
+ const page=boot(a);await page.deliver();
+ const words=wordsOf(page.render());
+ assert.deepEqual([...words.map(w=>w.word)],['Abscons','Acédie','Apophtegme','Zinzolin','Sybarite']);
+ assert.equal(words[0].definition,'Sens de Abscons');
+ assert.equal(words[3].id,a.run("stableWordId({word:'Zinzolin',nature:'nom'})"));
+});
+test('words imported without any downloaded list replace the demonstration words',()=>{
+ const a=app();a.run("saveImportedWords([{word:'Zinzolin',definition:'Violet rougeâtre'}])");
+ assert.deepEqual([...wordsOf(boot(a).render()).map(w=>w.word)],['Zinzolin']);
+});
+test('a profile export carries the imported words to another device',()=>{
+ const a=app();a.run("saveImportedWords([{word:'Zinzolin',definition:'Violet rougeâtre'}])");
+ a.run("var exported=null;Blob=class{constructor(parts){exported=parts[0];}};URL={createObjectURL:()=>'',revokeObjectURL:()=>{}};document.createElement=()=>({click:()=>{}});");
+ let page=boot(a);a.slots[a.slots.indexOf('home')]='stats';
+ find(page.render(),n=>n.type?.name==='StatsTab').props.onExport();
+ const b=app();b.run('window.confirm=()=>true');page=boot(b);find(page.render(),n=>n.type?.name==='SyncModal').props.onImportProgress(JSON.parse(a.run('exported')));
+ assert.equal(b.run('loadImportedWords()[0].word'),'Zinzolin');
+});

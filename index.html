@@ -814,6 +814,7 @@ const STORE_PROFILE   = "atelier_vocab_profile";
 const STORE_PROFILE_BACKUP = "atelier_vocab_profile_backup";
 const STORE_PROGRESS  = "atelier_vocab_progress";
 const STORE_WORDS     = "atelier_vocab_words";
+const STORE_IMPORTED  = "atelier_vocab_imported_words";
 const STORE_FIGURES   = "atelier_vocab_figures";
 const STORE_SOURCES   = "atelier_vocab_sources";
 const STORE_SOURCE_CACHE = "atelier_vocab_source_cache";
@@ -1070,6 +1071,20 @@ function saveCustomWords(arr) {
   try {
     const compact = arr.map(compactItemForStorage);
     localStorage.setItem(STORE_WORDS, JSON.stringify(compact));
+    return true;
+  } catch { return false; }
+}
+
+// Mots ajoutés à la main, gardés à part : le téléchargement de la liste principale réécrit STORE_WORDS à chaque démarrage.
+function loadImportedWords() {
+  const stored = safeParseJSON(localStorage.getItem(STORE_IMPORTED));
+  return Array.isArray(stored) ? stored : [];
+}
+
+function saveImportedWords(arr) {
+  try {
+    const merged = new Map([...loadImportedWords(), ...arr.map(compactItemForStorage)].map(w => [dedupeWordKey(w), w]));
+    localStorage.setItem(STORE_IMPORTED, JSON.stringify([...merged.values()]));
     return true;
   } catch { return false; }
 }
@@ -2010,7 +2025,7 @@ function ImportModal({open, onClose, onImport, currentCount}) {
       }
       const error = validateVocabArray(parsed);
       if (error) { setFeedback({type:"error",msg:error}); return; }
-      const ok = saveCustomWords(parsed);
+      const ok = saveImportedWords(parsed);
       if (!ok) { setFeedback({type:"error",msg:"Erreur de sauvegarde. Le stockage local est peut-être plein."}); return; }
       setFeedback({type:"ok",msg:`${parsed.length} mots importés.`});
       setTimeout(()=>{ onImport(parsed); onClose(); setText(""); setFeedback(null); }, 500);
@@ -2021,7 +2036,7 @@ function ImportModal({open, onClose, onImport, currentCount}) {
     <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.5)",backdropFilter:"blur(8px)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:100,padding:16}} onClick={requestClose}>
       <div style={{background:C.solid,borderRadius:20,padding:24,maxWidth:520,width:"100%",maxHeight:"85vh",overflowY:"auto",boxShadow:"0 24px 64px rgba(0,0,0,0.25)"}} onClick={e=>e.stopPropagation()}>
         <h2 style={{fontSize:22,fontWeight:800,color:C.text,margin:"0 0 6px"}}>Importer mon vocabulaire</h2>
-        <p style={{fontSize:14,color:C.sub,lineHeight:1.5,margin:"0 0 16px"}}>Actuellement : <strong>{currentCount} mots</strong>.<br/><span style={{color:C.green,fontWeight:600}}>Une fois importé, le vocabulaire est sauvegardé localement.</span></p>
+        <p style={{fontSize:14,color:C.sub,lineHeight:1.5,margin:"0 0 16px"}}>Actuellement : <strong>{currentCount} mots</strong>.<br/><span style={{color:C.green,fontWeight:600}}>Les mots importés s'ajoutent à ta liste et restent sauvegardés. Un mot déjà présent garde sa fiche actuelle.</span></p>
         <label style={{display:"flex",alignItems:"center",gap:10,padding:"10px 14px",borderRadius:12,border:`1.5px dashed ${C.blue}60`,cursor:"pointer",marginBottom:12,background:`${C.blue}06`,color:C.blue,fontWeight:600,fontSize:14}}>
           Charger le fichier .json directement
           <input type="file" accept=".json,application/json" onChange={handleFile} style={{display:"none"}}/>
@@ -4174,6 +4189,7 @@ function App() {
   const [learningSettings,setLearningSettings]=useState(()=>loadProfile().learningSettings);
   const changeLearningSettings=value=>{const normalized=normalizeLearningSettings(value);updateProfilePatch({learningSettings:normalized});setLearningSettings(normalized);};
   const [rawWords,setRawWords] = useState(()=>initialStoredWords || (VOCAB_URL ? [] : SEED_WORDS));
+  const [importedWords,setImportedWords] = useState(loadImportedWords);
   const [rawFigures,setRawFigures] = useState(()=>initialStoredFigures || (FIGURES_URL ? [] : SEED_FIGURES));
   const [hasStoredWords,setHasStoredWords] = useState(()=>!!initialStoredWords);
   const [hasStoredFigures,setHasStoredFigures] = useState(()=>!!initialStoredFigures);
@@ -4195,9 +4211,11 @@ function App() {
     items: buildWords(extraWordsBySource[src.id] || [], "vocab",reviewData)
   })), [extraSources, extraWordsBySource,reviewData]);
   const mergedVocabulary = useMemo(()=>mergeWordsPriority([
-    { sourceId:"vocab-general", sourceLabel:"Vocabulaire principal", items: mainWords },
+    // Sans liste téléchargée, mainWords ne contient que la démonstration : inutile à côté de vrais mots.
+    { sourceId:"vocab-general", sourceLabel:"Vocabulaire principal", items: hasStoredWords || !importedWords.length ? mainWords : [] },
+    { sourceId:"import-manuel", sourceLabel:"Mots importés", items: buildWords(importedWords,"vocab",reviewData) },
     ...extraWordGroups
-  ]), [mainWords, extraWordGroups]);
+  ]), [mainWords, hasStoredWords, importedWords, reviewData, extraWordGroups]);
   const words = mergedVocabulary.items;
   const duplicateWords = mergedVocabulary.skipped;
   const figures = useMemo(()=>buildWords(rawFigures,"figure",reviewData),[rawFigures,reviewData]);
@@ -4354,11 +4372,7 @@ function App() {
     if (FIGURES_URL) loadRemoteFigures(false);
   }, []);
 
-  const handleImportWords = (data) => {
-    setRawWords(data);
-    setHasStoredWords(true);
-    clearDailyDone();
-  };
+  const handleImportWords = () => setImportedWords(loadImportedWords());
 
   const handleReset = () => {
     clearCrossword();
@@ -4390,6 +4404,10 @@ function App() {
     if (profileData.sourceCache && typeof profileData.sourceCache === "object") {
       saveSourceCache(profileData.sourceCache);
       setExtraWordsBySource(profileData.sourceCache);
+    }
+    if (Array.isArray(profileData.importedWords)) {
+      saveImportedWords(profileData.importedWords);
+      setImportedWords(loadImportedWords());
     }
     if (profileData.activity && typeof profileData.activity === "object") saveActivity(profileData.activity);
     if (Array.isArray(profileData.milestones)) {
@@ -4433,6 +4451,7 @@ function App() {
         meta: state.meta,
         sources: extraSources,
         sourceCache: extraWordsBySource,
+        importedWords: loadImportedWords(),
         activity,
         milestones: loadSeenMilestones()
       }
