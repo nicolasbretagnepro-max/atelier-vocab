@@ -4148,6 +4148,12 @@ function App() {
   const [learnMode,setLearnMode] = useState("smart");
   const [quizMode,setQuizMode] = useState("quick");
   const [state,setState] = useState(loadProgress);
+  // Un autre onglet a enregistré : repartir de sa progression, sinon la prochaine réponse l'écraserait.
+  useEffect(()=>{
+    const onStorage=e=>{if(e.key===STORE_PROFILE)setState(loadProgress());};
+    window.addEventListener("storage",onStorage);
+    return ()=>window.removeEventListener("storage",onStorage);
+  },[]);
   const [learningSettings,setLearningSettings]=useState(()=>loadProfile().learningSettings);
   const changeLearningSettings=value=>{const normalized=normalizeLearningSettings(value);updateProfilePatch({learningSettings:normalized});setLearningSettings(normalized);};
   const [rawWords,setRawWords] = useState(()=>initialStoredWords || (VOCAB_URL ? [] : SEED_WORDS));
@@ -4209,7 +4215,6 @@ function App() {
         const error = validateVocabArray(data);
         if (error) throw new Error(error);
         saveCustomWords(data);
-        saveProgress(state);
         setRawWords(data);
         setHasStoredWords(true);
         setFetchStatus("done");
@@ -4220,7 +4225,7 @@ function App() {
         if (!rawWords.length) setRawWords(SEED_WORDS);
         setFetchStatus("error");
       });
-  }, [rawWords.length, state, figures]);
+  }, [rawWords.length]);
 
   const loadRemoteFigures = useCallback((force=false) => {
     if (!FIGURES_URL) return;
@@ -4231,7 +4236,6 @@ function App() {
         const error = validateVocabArray(data);
         if (error) throw new Error(error);
         saveCustomFigures(data);
-        saveProgress(state);
         setRawFigures(data);
         setHasStoredFigures(true);
         setFiguresStatus("done");
@@ -4242,7 +4246,7 @@ function App() {
         if (!rawFigures.length) setRawFigures(SEED_FIGURES);
         setFiguresStatus("error");
       });
-  }, [rawFigures.length, state, words]);
+  }, [rawFigures.length]);
 
 
   const persistExtraSources = (nextSources) => {
@@ -4334,7 +4338,6 @@ function App() {
   }, []);
 
   const handleImportWords = (data) => {
-    saveProgress(state);
     setRawWords(data);
     setHasStoredWords(true);
     clearDailyDone();
