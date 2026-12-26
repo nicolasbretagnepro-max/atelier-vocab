@@ -27,6 +27,17 @@ function routineDefinition(word) {
   return String(choices[0]||'').replace(new RegExp(`(?<![\\p{L}])${escapeRegExp(word.word)}(?![\\p{L}])`,'giu'),'[…]');
 }
 function RoutineExercise({question:q,draft={},onDraft,onAnswer,words}) {
+  // La saisie reste locale : passer par la sauvegarde asynchrone à chaque touche déplaçait le curseur et perdait des lettres.
+  const [input,setInput]=useState(draft.input||'');
+  const latest=useRef(input),saved=useRef(input),timer=useRef(null),save=useRef(onDraft);save.current=onDraft;
+  const flush=useCallback(leaving=>{clearTimeout(timer.current);if(latest.current!==saved.current){saved.current=latest.current;save.current({input:latest.current},leaving);}},[]);
+  const type=value=>{latest.current=value;setInput(value);clearTimeout(timer.current);timer.current=setTimeout(()=>flush(false),600);};
+  useEffect(()=>{
+    const onHide=()=>{if(document.hidden)flush(true);},onLeave=()=>flush(true);
+    document.addEventListener('visibilitychange',onHide);window.addEventListener('pagehide',onLeave);
+    return()=>{document.removeEventListener('visibilitychange',onHide);window.removeEventListener('pagehide',onLeave);flush(true);};
+  },[flush]);
+  const submitInput=()=>{const value=latest.current;if(value.trim())onAnswer({ok:routineAnswerMatches(value,word,words),assisted:q.format!=='recall'||!!draft.hinted,input:value});};
   const word=q.word,definition=routineDefinition(word),source=word.routineContext||contextAnswer(word,q.exampleIndex);
   if(q.format==='discover')return <div>
     <Pill label={word.nature||'Mot à découvrir'} color={C.purple}/>
@@ -50,11 +61,11 @@ function RoutineExercise({question:q,draft={},onDraft,onAnswer,words}) {
     </button>)}</div>:<>
       <p style={{fontSize:14,color:C.sub,margin:'0 0 10px'}}>{/verbe/i.test(word.nature)?'Écris le verbe à l’infinitif.':'Écris le mot sous sa forme de base.'} Les accents ne sont pas pénalisants.</p>
       {(q.format!=='recall'||draft.hinted)&&<p aria-label="Lettres du mot" style={{fontSize:25,letterSpacing:2,fontWeight:800,overflowWrap:'anywhere',margin:'12px 0'}}>{recallPattern(word.word,1)}</p>}
-      <input aria-label="Ta réponse" value={draft.input||''} onChange={e=>onDraft({input:e.target.value})}
-        onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent?.isComposing&&(draft.input||'').trim())onAnswer({ok:routineAnswerMatches(draft.input,word,words),assisted:q.format!=='recall'||!!draft.hinted,input:draft.input});}}
+      <input aria-label="Ta réponse" value={input} onChange={e=>type(e.target.value)}
+        onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent?.isComposing)submitInput();}}
         autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} placeholder="Écris le mot…"
         style={{width:'100%',padding:14,fontSize:18,border:`1.5px solid ${C.border}`,borderRadius:12,marginBottom:12,background:C.solid,color:C.text}}/>
-      <Btn label="Valider" variant="primary" full disabled={!(draft.input||'').trim()} onClick={()=>onAnswer({ok:routineAnswerMatches(draft.input,word,words),assisted:q.format!=='recall'||!!draft.hinted,input:draft.input})}/>
+      <Btn label="Valider" variant="primary" full disabled={!input.trim()} onClick={submitInput}/>
       {q.format==='recall'&&<Btn label="Un indice" variant="ghost" full disabled={draft.hinted} onClick={()=>onDraft({hinted:true})}/>}
     </>}
     <div style={{display:'flex',gap:10,flexWrap:'wrap',marginTop:14}}>
@@ -108,7 +119,7 @@ function DailyTab({words,state,setState,onMilestone,onGoReview,onGoQuiz,onGoHome
   const current=useRef(view);current.current=view;
   const wordsRef=useRef(words);wordsRef.current=words;
   const anchor=useRef(null),clock=useRef(Date.now()),busy=useRef(false);
-  const run=useCallback(operation=>{
+  const run=useCallback((operation,immediate=false)=>{
     const apply=()=>{
       const before=current.current;
       const next=operation(before.session);
@@ -118,7 +129,8 @@ function DailyTab({words,state,setState,onMilestone,onGoReview,onGoQuiz,onGoHome
       }
       return next;
     };
-    if(navigator.locks?.request)return navigator.locks.request('atelier-vocab-daily-profile',apply);
+    // En quittant la page, attendre le verrou ferait perdre l'écriture.
+    if(!immediate&&navigator.locks?.request)return navigator.locks.request('atelier-vocab-daily-profile',apply);
     return apply();
   },[setState]);
   useEffect(()=>{
@@ -156,7 +168,7 @@ function DailyTab({words,state,setState,onMilestone,onGoReview,onGoQuiz,onGoHome
     {s.activeMs>=600000&&!s.feedback&&<Card><p style={{lineHeight:1.6}}>Tu as travaillé dix minutes. Tu peux faire une pause ou consulter ton bilan.</p><Btn label="Voir mon bilan" variant="ghost" full onClick={()=>run(session=>saveDailyRoutineTime(session,0,wordsRef.current,true))}/>{onGoHome&&<Btn label="Reprendre plus tard" variant="ghost" full onClick={onGoHome}/>}</Card>}
     <Card className="question-card">
       {s.feedback?<RoutineCorrection question={q} result={s.feedback} errors={s.errors} onContinue={()=>run(session=>continueDailyRoutine(session,wordsRef.current,q?.id))}/>:
-        q&&<RoutineExercise key={q.id} question={q} draft={s.draft} words={words} onDraft={draft=>run(session=>saveDailyRoutineDraft(session,draft,wordsRef.current,q.id))} onAnswer={submit}/>}
+        q&&<RoutineExercise key={q.id} question={q} draft={s.draft} words={words} onDraft={(draft,leaving)=>run(session=>saveDailyRoutineDraft(session,draft,wordsRef.current,q.id),leaving)} onAnswer={submit}/>}
     </Card>
   </div>;
 }
