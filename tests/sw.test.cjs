@@ -9,8 +9,8 @@ function worker(fail=false){
 test('PWA caches every required asset and serves navigation and data offline',async()=>{
  const w=worker();let wait;w.handlers.install({waitUntil:p=>wait=p});await wait;
  assert.ok(w.added.includes('./data/qcm-reviewed.json'));assert.ok(w.entries.has('./index.html'));
- for(const asset of ['learning-engine.js','routine-engine.js','routine-ui.jsx','crossword-engine.js','crossword-worker.js','crossword-ui.jsx','crossword.css'])assert.ok(w.added.some(u=>u.startsWith('./'+asset+'?')),`Missing ${asset}`);
- assert.ok(w.added.some(u=>u.includes('react-dom')));assert.equal(w.skipped,1);
+ for(const asset of ['learning-engine.js','routine-engine.js','crossword-engine.js','crossword-worker.js','app.js','crossword.css','vendor/react.production.min.js','vendor/react-dom.production.min.js'])assert.ok(w.added.some(u=>u.startsWith('./'+asset+'?')),`Missing ${asset}`);
+ assert.equal(w.skipped,1);
  w.handlers.activate({waitUntil:p=>wait=p});await wait;
  assert.deepEqual(w.deleted,['atelier-vocab-v7-learning','atelier-vocab-v8-crossword','atelier-vocab-v9-release','atelier-vocab-v10-routine','atelier-vocab-v11-guided-learning']);
  let response;w.handlers.fetch({request:{url:'./index.html',mode:'navigate'},respondWith:p=>response=p});assert.equal((await response).url,'./index.html');
@@ -22,8 +22,9 @@ test('an incomplete PWA update rejects installation and keeps the active offline
 });
 test('new page dependencies cannot reuse the former cached crossword modules',async()=>{
  const html=fs.readFileSync('index.html','utf8');
- const assets=[...html.matchAll(/(?:src|href)="(\.\/(?:learning-engine\.js|crossword[^"?]*)(?:\?[^\"]*)?)"/g)].map(m=>m[1]);
- assets.push(html.match(/new Worker\("([^\"]+)"\)/)[1]);
+ const assets=[...html.matchAll(/(?:src|href)="(\.\/[^"?]*\.(?:js|css)(?:\?[^\"]*)?)"/g)].map(m=>m[1]);
+ assert.ok(assets.length>=7);
+ assets.push(fs.readFileSync('app.js','utf8').match(/new Worker\("([^\"]+)"\)/)[1]);
  const engine=assets.find(u=>u.includes('crossword-engine.js'));
  assert.equal(fs.readFileSync('crossword-worker.js','utf8').match(/importScripts\('([^']+)'\)/)[1],engine);
  const w=worker();let wait;w.handlers.install({waitUntil:p=>wait=p});await wait;

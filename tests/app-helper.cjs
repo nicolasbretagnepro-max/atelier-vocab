@@ -1,7 +1,7 @@
 const fs = require('node:fs');
 const vm = require('node:vm');
 const Babel = require('./babel.min.cjs');
-const source = fs.readFileSync('index.html','utf8').split('<script type="text/babel">')[1].split('</script>')[0];
+const source = fs.readFileSync('app.jsx','utf8');
 const code = Babel.transform(source,{presets:['react']}).code;
 module.exports = function app(start='2026-10-05T10:00:00Z') {
   let clock = Date.parse(start);

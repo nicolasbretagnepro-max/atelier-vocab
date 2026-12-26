@@ -1,0 +1,9 @@
+# Fins de ligne fixes : tools/build.cjs calcule la version du cache sur le contenu exact.
+*.js text eol=lf
+*.jsx text eol=lf
+*.cjs text eol=lf
+*.html text eol=lf
+*.css text eol=lf
+data/*.json text eol=lf
+manifest.json -text
+app.js linguist-generated

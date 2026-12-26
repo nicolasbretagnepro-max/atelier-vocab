@@ -1,8 +1,8 @@
 // sw.js — Service Worker Atelier Vocabulaire
-// Version mise à jour pour forcer le renouvellement du cache
-// et éviter les anciennes réponses contenant les pseudo-exemples.
+// Le nom du cache et les ?v= sont écrits par « node tools/build.cjs » d'après le contenu des fichiers :
+// toute modification renouvelle le cache, sans numéro à incrémenter.
 
-const CACHE_NAME = "atelier-vocab-v18-data-safety";
+const CACHE_NAME = "atelier-vocab-v18-1daea9e83e";
 
 const ASSETS = [
   "./",
@@ -11,16 +11,14 @@ const ASSETS = [
   "./icon-192.png",
   "./icon-512.png",
   "./data/qcm-reviewed.json",
-  "./learning-engine.js?v=18",
-  "./routine-engine.js?v=18",
-  "./routine-ui.jsx?v=18",
-  "./crossword-engine.js?v=18",
-  "./crossword-worker.js?v=18",
-  "./crossword-ui.jsx?v=18",
-  "./crossword.css?v=18",
-  "https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js",
-  "https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js",
-  "https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"
+  "./learning-engine.js?v=1daea9e83e",
+  "./routine-engine.js?v=1daea9e83e",
+  "./crossword-engine.js?v=1daea9e83e",
+  "./crossword-worker.js?v=1daea9e83e",
+  "./app.js?v=1daea9e83e",
+  "./crossword.css?v=1daea9e83e",
+  "./vendor/react.production.min.js?v=1daea9e83e",
+  "./vendor/react-dom.production.min.js?v=1daea9e83e"
 ];
 
 self.addEventListener("install", event => {

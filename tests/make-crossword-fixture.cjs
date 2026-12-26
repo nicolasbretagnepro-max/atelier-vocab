@@ -25,9 +25,10 @@ if(!new URLSearchParams(location.search).has('empty'))verificationWords.forEach(
 });
 saveProgress(verificationState);
 ReactDOM.createRoot(document.getElementById("root")).render(<App/>);`;
-let html=fs.readFileSync('index.html','utf8');
-html=html.replace(/const VOCAB_URL = [^;]+;/,'const VOCAB_URL = "";').replace(/const FIGURES_URL = [^;]+;/,'const FIGURES_URL = "";');
-html=html.replace("navigator.serviceWorker.register('./sw.js')","Promise.resolve({scope:'disabled in verification fixture'})");
-html=html.replace('ReactDOM.createRoot(document.getElementById("root")).render(<App/>);',seed);
+const {bundle}=require('../tools/build.cjs');
+const source=fs.readFileSync('app.jsx','utf8').replace(/const VOCAB_URL = [^;]+;/,'const VOCAB_URL = "";').replace(/const FIGURES_URL = [^;]+;/,'const FIGURES_URL = "";')
+ .replace('ReactDOM.createRoot(document.getElementById("root")).render(<App/>);',()=>seed);
+const html=fs.readFileSync('index.html','utf8').replace("navigator.serviceWorker.register('./sw.js')","Promise.resolve({scope:'disabled in verification fixture'})")
+ .replace(/<script src="\.\/app\.js[^"]*">/,()=>'<script>'+bundle(source));
 fs.writeFileSync('crossword-fixture.html',html);
 console.log('Local fixture: /crossword-fixture.html (or ?empty for a new profile)');
