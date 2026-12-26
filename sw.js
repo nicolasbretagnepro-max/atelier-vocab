@@ -2,7 +2,7 @@
 // Version mise à jour pour forcer le renouvellement du cache
 // et éviter les anciennes réponses contenant les pseudo-exemples.
 
-const CACHE_NAME = "atelier-vocab-v17-daily-lives";
+const CACHE_NAME = "atelier-vocab-v18-data-safety";
 
 const ASSETS = [
   "./",
@@ -11,13 +11,13 @@ const ASSETS = [
   "./icon-192.png",
   "./icon-512.png",
   "./data/qcm-reviewed.json",
-  "./learning-engine.js?v=17",
-  "./routine-engine.js?v=17",
-  "./routine-ui.jsx?v=17",
-  "./crossword-engine.js?v=17",
-  "./crossword-worker.js?v=17",
-  "./crossword-ui.jsx?v=17",
-  "./crossword.css?v=17",
+  "./learning-engine.js?v=18",
+  "./routine-engine.js?v=18",
+  "./routine-ui.jsx?v=18",
+  "./crossword-engine.js?v=18",
+  "./crossword-worker.js?v=18",
+  "./crossword-ui.jsx?v=18",
+  "./crossword.css?v=18",
   "https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js",
   "https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js",
   "https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"
